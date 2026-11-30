@@ -116,17 +116,23 @@ model posts {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model reports {
-  report_id   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  reporter_id String    @db.Uuid
-  post_id     String?   @db.Uuid
-  comment_id  String?   @db.Uuid
-  reported_user_id String? @db.Uuid
-  reason      String
-  status      String    @default("open") @db.VarChar(20)
-  created_at  DateTime  @default(now()) @db.Timestamptz(6)
-  comments    comments? @relation(fields: [comment_id], references: [comment_id], onDelete: NoAction, onUpdate: NoAction)
-  posts       posts?    @relation(fields: [post_id], references: [post_id], onDelete: NoAction, onUpdate: NoAction)
-  users       users     @relation(fields: [reporter_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  report_id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reporter_id      String    @db.Uuid
+  post_id          String?   @db.Uuid
+  comment_id       String?   @db.Uuid
+  reported_user_id String?   @db.Uuid
+  reason           String
+  status           String    @default("open") @db.VarChar(20)
+  created_at       DateTime  @default(now()) @db.Timestamptz(6)
+
+  comments comments? @relation(fields: [comment_id], references: [comment_id], onDelete: NoAction, onUpdate: NoAction)
+  posts    posts?    @relation(fields: [post_id], references: [post_id], onDelete: NoAction, onUpdate: NoAction)
+
+  // User who submitted the report
+  users users @relation("ReportReporter", fields: [reporter_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  // User being reported
+  reported_user users? @relation("ReportReportedUser", fields: [reported_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 }
 
 enum post_status {
@@ -205,13 +211,15 @@ model users {
   follows_follows_following_idTousers follows[]      @relation("follows_following_idTousers")
   post_votes                          post_votes[]
   posts                               posts[]
-  reports                             reports[]
   // Academic Relations
   college_id                          Int?
   colleges                            colleges?      @relation(fields: [college_id], references: [college_id])
   user_courses                        user_courses[]
   batch_id                            Int?
   program                             String?
+  // Reports
+  reports_submitted reports[] @relation("ReportReporter")
+  reports_received  reports[] @relation("ReportReportedUser")
 
   // Notification Preferences
   in_app_notifications  Boolean @default(true)
