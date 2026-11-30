@@ -230,6 +230,7 @@ export function toPost(apiPost: ApiPost): Post {
         id: apiPost.post_id,
         authorId: apiPost.author.id,
         name: apiPost.author.name,
+        avatar: apiPost.author.avatar_url,
         course: apiPost.course.code,
         time: formatRelativeTime(apiPost.created_at),
         title: apiPost.header,

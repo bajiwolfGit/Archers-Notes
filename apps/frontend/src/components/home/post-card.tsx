@@ -55,6 +55,7 @@ export interface Post {
 	id: number | string;
 	authorId: number | string;
 	name: string;
+	avatar?: string | null;
 	course: string;
 	time: string;
 	title: string;
@@ -203,13 +204,24 @@ export default function PostCard({
 						aria-label={`View ${post.name}'s profile`}
 						className="shrink-0"
 					>
-						<Image
-							src="/assets/icons/profile.svg"
-							alt=""
-							width={36}
-							height={36}
-							className="h-9 w-9 object-contain"
-						/>
+						{post.avatar ? (
+							<Image
+								src={post.avatar}
+								alt={`${post.name}'s profile picture`}
+								width={36}
+								height={36}
+								unoptimized
+								className="h-9 w-9 rounded-full object-cover"
+							/>
+						) : (
+							<Image
+								src="/assets/icons/profile.svg"
+								alt=""
+								width={36}
+								height={36}
+								className="h-9 w-9 object-contain"
+							/>
+						)}
 					</Link>
 
 					{/* Clickable Username */}
