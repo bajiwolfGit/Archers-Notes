@@ -38,8 +38,11 @@ import PostCard from "@/components/home/post-card";
 // TypeScript type defining the structure of user profile information.
 import type { ProfileData } from "@/components/profile/profile-types";
 
-// Next.js hook for retrieving dynamic URL parameters.
-import { useParams } from "next/navigation";
+// Next.js hook for retrieving dynamic URL parameters and programmatic navigation.
+import { useParams, useRouter } from "next/navigation";
+
+// Better Auth client for accessing the current user's session.
+import { authClient } from "@/lib/auth-client";
 
 // Mock post data used to retrieve posts belonging to the selected user.
 import { fetchUserPosts, toPost } from "@/lib/posts-api";
@@ -97,7 +100,22 @@ export default function OtherProfilePage() {
 
 	const [userPosts, setUserPosts] = useState<ReturnType<typeof toPost>[]>([]);
 	const [isPostsLoading, setIsPostsLoading] = useState(true);
+
+	const router = useRouter();
+	const { data: session, isPending } = authClient.useSession();
+
+	const currentUserId = session?.user.id ?? null;
+
+	// Redirects the user to their own profile page if the URL points to their account.
+	useEffect(() => {
+		if (isPending || !currentUserId) return;
+
+		if (profileId === currentUserId) {
+			router.replace("/profile");
+		}
+	}, [profileId, currentUserId, isPending, router]);
 	
+	// Fetch the profile of others
 	useEffect(() => {
 	async function fetchProfile() {
 		try {
@@ -340,11 +358,18 @@ export default function OtherProfilePage() {
 		};
 	}, []);
 
-	/*
-	 * Profile Not Found:
-	 * Displays a fallback message when the requested profile ID
-	 * does not correspond to an existing user profile.
-	 */
+	// Wait for authentication or the redirect to finish before displaying the profile.
+	if (isPending || (currentUserId && profileId === currentUserId)) {
+		return (
+			<MainLayout>
+				<div className="p-6 text-sm text-gray-600">
+					Loading profile...
+				</div>
+			</MainLayout>
+		);
+	}
+	
+	// Check whether the selected profile is still loading.
 	if (isLoading) {
 		return (
 			<MainLayout>
