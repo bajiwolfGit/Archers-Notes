@@ -32,10 +32,14 @@ import Image from "next/image";
  * Props controlling the report dialog.
  * @property isOpen Whether the report form should be visible.
  * @property onClose Callback for dismissing the report flow.
+ * @property postId of the posts being reported
+ * @property reportedUserId of the user being reported
  */
 interface ReportModalProps {
     isOpen: boolean;
     onClose: () => void;
+    postId?: string;
+    reportedUserId?: string;
 }
 
 /** Available report categories displayed as selectable buttons. */
@@ -66,6 +70,8 @@ const reportReasons = [
 export default function ReportModal({
     isOpen,
     onClose,
+    postId,
+    reportedUserId,
 }: ReportModalProps) {
 
     // Currently selected report categories (multiple selections allowed).
@@ -83,6 +89,9 @@ export default function ReportModal({
     // Ensures portal rendering only begins after client-side mounting.
     const [mounted, setMounted] = useState(false);
 
+    // Indicates whether the report is currently being submitted.
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
     // Mark the component as mounted after the first client-side render.
     useEffect(() => {
         setMounted(true);
@@ -99,25 +108,61 @@ export default function ReportModal({
         );
     };
 
-    /** Validate the selection, log the report, and show confirmation. */
-    const handleSubmit = () => {
+    /** Submit the report to the backend. */
+    const handleSubmit = async () => {
         if (selectedReasons.length === 0) {
             setError("Please select at least one reason.");
             return;
         }
 
+        // A report must target exactly one post or user.
+        if (!!postId === !!reportedUserId) {
+            setError("Unable to determine what you are reporting.");
+            return;
+        }
+
         setError("");
+        setIsSubmitting(true);
 
-        // TODO: Send report to backend
-        console.log({
-            reasons: selectedReasons,
-            details,
-        });
+        try {
+            const API_URL =
+                process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
 
-        setSelectedReasons([]);
-        setDetails("");
+            const response = await fetch(`${API_URL}/reports`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                credentials: "include",
+                body: JSON.stringify({
+                    ...(postId
+                        ? { post_id: postId }
+                        : { reported_user_id: reportedUserId }),
+                    reasons: selectedReasons,
+                    details: details.trim(),
+                }),
+            });
 
-        setShowSuccessModal(true);
+            if (!response.ok) {
+                const result = await response.json().catch(() => null);
+
+                throw new Error(
+                    result?.message || "Failed to submit your report."
+                );
+            }
+
+            setSelectedReasons([]);
+            setDetails("");
+            setShowSuccessModal(true);
+        } catch (error) {
+            setError(
+                error instanceof Error
+                    ? error.message
+                    : "Something went wrong while submitting your report."
+            );
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
 
@@ -164,9 +209,10 @@ export default function ReportModal({
                             <button
                                 type="button"
                                 onClick={handleSubmit}
-                                className="rounded-full bg-[#00A651] px-10 py-2 text-sm font-semibold text-white hover:bg-[#008f45]"
+                                disabled={isSubmitting}
+                                className="rounded-full bg-[#00A651] px-10 py-2 text-sm font-semibold text-white hover:bg-[#008f45] disabled:cursor-not-allowed disabled:opacity-50"
                             >
-                                Submit
+                                {isSubmitting ? "Submitting..." : "Submit"}
                             </button>
                         </div>
 

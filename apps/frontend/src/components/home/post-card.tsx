@@ -521,6 +521,7 @@ export default function PostCard({
 			<ReportModal
 				isOpen={showReportModal}
 				onClose={() => setShowReportModal(false)}
+				postId={String(post.id)}
 			/>
 			
 			{/* Delete Note Modal */}

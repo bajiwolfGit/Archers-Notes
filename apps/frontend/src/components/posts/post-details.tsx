@@ -553,6 +553,7 @@ export default function PostDetails({
             <ReportModal
                 isOpen={showReportModal}
                 onClose={() => setShowReportModal(false)}
+                postId={String(post.id)}
             />
 
             {/* Delete Note Modal */}

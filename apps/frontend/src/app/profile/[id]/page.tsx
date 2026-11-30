@@ -368,7 +368,7 @@ export default function OtherProfilePage() {
 			</MainLayout>
 		);
 	}
-	
+
 	// Check whether the selected profile is still loading.
 	if (isLoading) {
 		return (
@@ -654,6 +654,7 @@ export default function OtherProfilePage() {
             <ReportModal
                 isOpen={showReportModal}
                 onClose={() => setShowReportModal(false)}
+				reportedUserId={profileId}
             />
 		</MainLayout>
 	);
