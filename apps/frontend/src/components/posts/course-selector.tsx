@@ -5,67 +5,33 @@
  * Description:
  * Provides a reusable course selection dropdown for
  * creating and editing notes in Archer's Notes.
- *
- * Features:
- * - Displays predefined course codes.
- * - Matches the College dropdown design.
- * - Highlights the selected course in green.
- * - Supports keyboard navigation.
- * - Closes when clicking outside.
- * - Uses a scrollable dropdown menu.
  */
 
 "use client";
 
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
+import { usePosts } from "@/context/posts-context";
 
 interface CourseSelectorProps {
     value: string;
     onChange: (course: string) => void;
 }
 
-/**
- * Courses Data
- *
- * Contains the predefined course codes available
- * for selection in the dropdown menu.
- *
- * Each course is represented by a string containing
- * its corresponding course code.
- *
- * Currently uses static data rather than retrieving
- * courses from a database or shared context.
- */
-const courses = [
-    "CSADPRG",
-    "CSARCH1",
-    "CSNETWK",
-    "DATA103",
-    "STALGCM",
-    "FNDACCT",
-];
-
-/**
- * CourseSelector Component
- *
- * Displays a dropdown menu containing available courses.
- *
- * Uses a controlled select element, meaning the selected
- * value is managed by the parent component rather than
- * through local state.
- *
- * When the user selects a course, the component calls
- * the onChange callback with the selected course code.
- *
- * @param value - The currently selected course code.
- * @param onChange - Function called when the selected course changes.
- * @returns A labeled dropdown menu for selecting a course.
- */
 export default function CourseSelector({
     value,
     onChange,
 }: CourseSelectorProps) {
+    // Get verified courses from the shared PostsContext.
+    const { courses: verifiedCourses } = usePosts();
+
+    const courses = verifiedCourses.map((course) => course.code);
+
+    // Keep the current selection visible even if it's not in the fetched list.
+    if (value && !courses.includes(value)) {
+        courses.unshift(value);
+    }
+
     const [isOpen, setIsOpen] = useState(false);
 
     const containerRef = useRef<HTMLDivElement>(null);
@@ -83,16 +49,10 @@ export default function CourseSelector({
             }
         }
 
-        document.addEventListener(
-            "mousedown",
-            handleOutsideClick
-        );
+        document.addEventListener("mousedown", handleOutsideClick);
 
         return () => {
-            document.removeEventListener(
-                "mousedown",
-                handleOutsideClick
-            );
+            document.removeEventListener("mousedown", handleOutsideClick);
         };
     }, []);
 
@@ -100,11 +60,7 @@ export default function CourseSelector({
     useEffect(() => {
         if (!isOpen) return;
 
-        const selectedIndex = Math.max(
-            courses.indexOf(value),
-            0
-        );
-
+        const selectedIndex = Math.max(courses.indexOf(value), 0);
         optionRefs.current[selectedIndex]?.focus();
     }, [isOpen, value]);
 
@@ -116,10 +72,8 @@ export default function CourseSelector({
     }
 
     // Keyboard navigation.
-    function handleKeyDown(
-        event: KeyboardEvent<HTMLDivElement>
-    ) {
-        if (!isOpen) return;
+    function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+        if (!isOpen || courses.length === 0) return;
 
         const currentIndex = optionRefs.current.findIndex(
             (option) => option === document.activeElement
@@ -136,9 +90,7 @@ export default function CourseSelector({
         if (event.key === "ArrowDown") {
             event.preventDefault();
 
-            const nextIndex =
-                (currentIndex + 1) % courses.length;
-
+            const nextIndex = (currentIndex + 1) % courses.length;
             optionRefs.current[nextIndex]?.focus();
         }
 
@@ -146,8 +98,7 @@ export default function CourseSelector({
             event.preventDefault();
 
             const previousIndex =
-                (currentIndex - 1 + courses.length) %
-                courses.length;
+                (currentIndex - 1 + courses.length) % courses.length;
 
             optionRefs.current[previousIndex]?.focus();
         }
@@ -190,9 +141,7 @@ export default function CourseSelector({
             >
                 <span
                     className={
-                        value
-                            ? "text-gray-800"
-                            : "text-gray-400"
+                        value ? "text-gray-800" : "text-gray-400"
                     }
                 >
                     {value || "Select a course"}
@@ -239,8 +188,7 @@ export default function CourseSelector({
                             <button
                                 key={course}
                                 ref={(element) => {
-                                    optionRefs.current[index] =
-                                        element;
+                                    optionRefs.current[index] = element;
                                 }}
                                 type="button"
                                 role="option"
