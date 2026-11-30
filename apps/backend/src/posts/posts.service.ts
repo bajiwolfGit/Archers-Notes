@@ -122,6 +122,21 @@ export class PostsService {
     return rows.map(toPostResponse);
   }
 
+  // READ (user posts): published posts belonging to a specific user.
+  async findUserPosts(userId: string) {
+    const rows = await this.prisma.posts.findMany({
+      where: {
+        user_id: userId,
+        status: post_status.published,
+      },
+      orderBy: { created_at: 'desc' },
+      take: LIST_LIMIT,
+      select: postSelect,
+    });
+
+    return rows.map(toPostResponse);
+  }
+
   // READ (one): anyone can open a published post. Anything else (a draft,
   // for example) is only visible to the user who created it.
   async findOne(postId: string, userId?: string) {

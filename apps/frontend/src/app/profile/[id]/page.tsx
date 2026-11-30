@@ -42,7 +42,7 @@ import type { ProfileData } from "@/components/profile/profile-types";
 import { useParams } from "next/navigation";
 
 // Mock post data used to retrieve posts belonging to the selected user.
-import { posts } from "@/data/posts";
+import { fetchUserPosts, toPost } from "@/lib/posts-api";
 
 // Modal component for reporting another user's profile.
 import ReportModal from "@/components/posts/report-modal";
@@ -94,6 +94,9 @@ export default function OtherProfilePage() {
 	const [profile, setProfile] = useState<ProfileData | null>(null);
 	const [isLoading, setIsLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
+
+	const [userPosts, setUserPosts] = useState<ReturnType<typeof toPost>[]>([]);
+	const [isPostsLoading, setIsPostsLoading] = useState(true);
 	
 	useEffect(() => {
 	async function fetchProfile() {
@@ -162,6 +165,39 @@ export default function OtherProfilePage() {
 	}
 
 	fetchProfile();
+}, [profileId]);
+
+	// Retrieves published posts belonging to the selected profile.
+	useEffect(() => {
+    let isActive = true;
+
+    async function loadUserPosts() {
+        try {
+            setIsPostsLoading(true);
+
+            const apiPosts = await fetchUserPosts(profileId);
+
+            if (isActive) {
+                setUserPosts(apiPosts.map((post) => toPost(post)));
+            }
+        } catch (err) {
+            console.error("User posts fetch error:", err);
+
+            if (isActive) {
+                setUserPosts([]);
+            }
+        } finally {
+            if (isActive) {
+                setIsPostsLoading(false);
+            }
+        }
+    }
+
+    loadUserPosts();
+
+    return () => {
+        isActive = false;
+    };
 }, [profileId]);
 	
 	// Stores the selected user's actual follow status and account statistics.
@@ -303,19 +339,6 @@ export default function OtherProfilePage() {
 			document.removeEventListener("mousedown", handleClickOutside);
 		};
 	}, []);
-
-	/**
-	 * User Posts
-	 *
-	 * Filters the imported posts array to retrieve posts
-	 * created by the currently viewed user.
-	 *
-	 * Converts the profile ID from a string to a number
-	 * before comparing it with each post's authorId.
-	 */
-	const userPosts = posts.filter(
-		(post) => post.authorId === Number(profileId)
-	);
 
 	/*
 	 * Profile Not Found:
@@ -564,9 +587,19 @@ export default function OtherProfilePage() {
 					 */}
 					<div className="min-w-0">
 						<div className="mx-auto w-full max-w-[480px] space-y-5">
-							{userPosts.map((post) => (
-								<PostCard key={post.id} post={post} />
-							))}
+							{isPostsLoading ? (
+								<p className="text-center text-sm text-gray-500">
+									Loading posts...
+								</p>
+							) : userPosts.length > 0 ? (
+								userPosts.map((post) => (
+									<PostCard key={post.id} post={post} />
+								))
+							) : (
+								<p className="text-center text-sm text-gray-500">
+									This user hasn't published any posts yet.
+								</p>
+							)}
 						</div>
 					</div>
 

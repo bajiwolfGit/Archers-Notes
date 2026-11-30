@@ -156,6 +156,13 @@ export function fetchMyPosts(): Promise<ApiPost[]> {
     return request<ApiPost[]>("/posts/mine");
 }
 
+/** Published posts belonging to a specific user. */
+export function fetchUserPosts(userId: string): Promise<ApiPost[]> {
+    return request<ApiPost[]>(
+        `/posts/user/${encodeURIComponent(userId)}`
+    );
+}
+
 /** Courses that may be chosen for a post (verified courses only). */
 export function fetchCourses(): Promise<ApiCourse[]> {
     return request<ApiCourse[]>("/courses");

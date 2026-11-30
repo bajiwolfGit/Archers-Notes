@@ -50,6 +50,15 @@ export class PostsController {
     return this.postsService.findMine(user.id, query);
   }
 
+  // Published posts belonging to a specific user.
+  @Get('user/:userId')
+  @AllowAnonymous()
+  findUserPosts(
+    @Param('userId', ParseUUIDPipe) userId: string,
+  ) {
+    return this.postsService.findUserPosts(userId);
+  }
+
   // One post. Published posts are public; a draft only opens for its author.
   @Get(':id')
   @OptionalAuth()
