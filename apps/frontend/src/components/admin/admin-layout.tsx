@@ -10,6 +10,8 @@
  * - Displays an independently scrollable admin sidebar.
  * - Manages the Post Announcement modal.
  * - Stores published announcements in local React state.
+ * - Provides shared admin data (users, reports, activity log).
+ * - Provides shared quiz data for the Quizzes directory.
  */
 
 "use client";
@@ -17,6 +19,8 @@
 import { useState, type ReactNode } from "react";
 
 import { PostsProvider } from "@/context/posts-context";
+import { AdminProvider } from "@/context/admin-context";
+import { QuizzesProvider } from "@/context/quizzes-context";
 import Navbar from "@/components/layout/navbar";
 import AdminSidebar from "./admin-sidebar";
 
@@ -60,11 +64,13 @@ export default function AdminLayout({
 
     return (
         <PostsProvider>
+            <QuizzesProvider>
+            <AdminProvider>
             <div className="min-h-screen bg-white">
 
                 {/* Shared Navbar */}
                 <div className="sticky top-0 z-50 bg-white">
-                    <Navbar />
+                    <Navbar isAdmin />
                 </div>
 
                 {/* Admin Layout */}
@@ -95,6 +101,8 @@ export default function AdminLayout({
                     />
                 )}
             </div>
+            </AdminProvider>
+            </QuizzesProvider>
         </PostsProvider>
     );
 }

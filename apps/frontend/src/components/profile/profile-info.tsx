@@ -4,18 +4,36 @@ import Image from "next/image";
 import { useState } from "react";
 
 import DeleteAccountModal from "./delete-account-modal";
+import FollowListModal from "./follow-list-modal";
 import type { ProfileData } from "./profile-types";
 
 interface ProfileInfoProps {
 	profile: ProfileData;
 	onEdit: () => void;
+	followingCount: number;
+    followersCount: number;
+	refreshFollowCounts: () => Promise<void>;
 }
+
 
 export default function ProfileInfo({
 	profile,
 	onEdit,
+	followingCount,
+    followersCount,
+	refreshFollowCounts,
 }: ProfileInfoProps) {
 	const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+
+	const [activeFollowTab, setActiveFollowTab] = useState<
+		"following" | "followers" | null
+	>(null);
+	const joinedDate = profile.createdAt
+	? new Date(profile.createdAt).toLocaleDateString("en-US", {
+			month: "long",
+			year: "numeric",
+		})
+	: "Unknown";
 
 	return (
 		<>
@@ -76,12 +94,25 @@ export default function ProfileInfo({
 						className="h-6 w-6 object-contain"
 					/>
 
-					<span>Joined January 2026</span>
+					<span>Joined {joinedDate}</span>
 				</div>
 
 				<div className="mt-3 flex gap-5 text-sm text-[#343B36]">
-					<span>5 Following</span>
-					<span>34 Followers</span>
+					<button
+						type="button"
+						onClick={() => setActiveFollowTab("following")}
+						className="hover:text-[#00A651] hover:underline"
+					>
+						{followingCount} Following
+					</button>
+
+					<button
+						type="button"
+						onClick={() => setActiveFollowTab("followers")}
+						className="hover:text-[#00A651] hover:underline"
+					>
+						{followersCount} Followers
+					</button>
 				</div>
 			</div>
 
@@ -90,14 +121,20 @@ export default function ProfileInfo({
 				<DeleteAccountModal
 					onClose={() => setIsDeleteModalOpen(false)}
 					onConfirm={(password) => {
-						// TODO: Send the password securely to your backend
-						// to verify the user's identity before deleting the account.
-
-						// Do not store or log the password.
+					// TODO: Verify password through backend
 						void password;
 
 						alert("Account deletion requires backend integration.");
 					}}
+				/>
+			)}
+
+			{/* Following / Followers Modal */}
+			{activeFollowTab && (
+				<FollowListModal
+					initialTab={activeFollowTab}
+					onClose={() => setActiveFollowTab(null)}
+					onFollowChange={refreshFollowCounts}
 				/>
 			)}
 		</>

@@ -158,7 +158,7 @@ export function fetchMyPosts(): Promise<ApiPost[]> {
 
 /** Courses that may be chosen for a post (verified courses only). */
 export function fetchCourses(): Promise<ApiCourse[]> {
-    return request<ApiCourse[]>("/courses");
+    return request<ApiCourse[]>("/courses/verified");
 }
 
 export function createPost(payload: CreatePostPayload): Promise<ApiPost> {
