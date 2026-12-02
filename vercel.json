@@ -2,9 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
     "backend": {
-      "root": "apps/backend",
-      "runtime": "node",
-      "entrypoint": "Dockerfile"
+      "root": "apps/backend"
     },
     "frontend": {
       "root": "apps/frontend",
