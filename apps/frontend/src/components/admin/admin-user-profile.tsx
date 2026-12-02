@@ -67,7 +67,8 @@ function AdminUserProfileContent({ user }: { user: AdminUser }) {
 	const [activeTab, setActiveTab] = useState<ProfileTab>("Notes");
 	const [dialog, setDialog] = useState<AdminUserDialog | null>(null);
 
-	const [noteStates, setNoteStates] = useState<Record<number, NoteState>>({});
+	// Keyed by post id, which is a number for mock posts and a UUID string for database posts.
+	const [noteStates, setNoteStates] = useState<Record<Post["id"], NoteState>>({});
 	const [noteToRemove, setNoteToRemove] = useState<Post | null>(null);
 
 	const userPosts = posts
@@ -88,7 +89,7 @@ function AdminUserProfileContent({ user }: { user: AdminUser }) {
 		(a, b) => b.likes + b.comments - (a.likes + a.comments)
 	);
 
-	function openReportsFor(postId: number) {
+	function openReportsFor(postId: Post["id"]) {
 		return userReports.filter(
 			(report) =>
 				report.postId === postId &&
@@ -100,9 +101,11 @@ function AdminUserProfileContent({ user }: { user: AdminUser }) {
 	function handleToggleHide(post: Post) {
 		const hidden = noteStates[post.id] === "Hidden";
 
+		const nextState: NoteState = hidden ? "Live" : "Hidden";
+
 		setNoteStates((previous) => ({
 			...previous,
-			[post.id]: hidden ? "Live" : "Hidden",
+			[post.id]: nextState,
 		}));
 
 		logAction(hidden ? "Unhid note" : "Hid note", post.title);
@@ -111,9 +114,12 @@ function AdminUserProfileContent({ user }: { user: AdminUser }) {
 	function handleConfirmRemove(details: RemovalDetails) {
 		if (!noteToRemove) return;
 
+		const nextState: NoteState =
+			details.mode === "hide" ? "Hidden" : "Removed";
+
 		setNoteStates((previous) => ({
 			...previous,
-			[noteToRemove.id]: details.mode === "hide" ? "Hidden" : "Removed",
+			[noteToRemove.id]: nextState,
 		}));
 
 		logAction(

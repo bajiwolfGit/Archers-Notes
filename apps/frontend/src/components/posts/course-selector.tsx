@@ -7,7 +7,7 @@
  * creating and editing notes in Archer's Notes.
  *
  * Features:
- * - Displays predefined course codes.
+ * - Displays the verified course codes from the database.
  * - Matches the College dropdown design.
  * - Highlights the selected course in green.
  * - Supports keyboard navigation.
@@ -25,26 +25,8 @@ interface CourseSelectorProps {
     onChange: (course: string) => void;
 }
 
-/**
- * Courses Data
- *
- * Contains the predefined course codes available
- * for selection in the dropdown menu.
- *
- * Each course is represented by a string containing
- * its corresponding course code.
- *
- * Currently uses static data rather than retrieving
- * courses from a database or shared context.
- */
-const courses = [
-    "CSADPRG",
-    "CSARCH1",
-    "CSNETWK",
-    "DATA103",
-    "STALGCM",
-    "FNDACCT",
-];
+// Shared posts context, which loads the courses from the database.
+import { usePosts } from "@/context/posts-context";
 
 /**
  * CourseSelector Component
@@ -66,6 +48,24 @@ export default function CourseSelector({
     value,
     onChange,
 }: CourseSelectorProps) {
+
+    /**
+     * Courses Data
+     *
+     * Course codes available for selection, retrieved from the
+     * courses table through PostsContext. The backend only returns
+     * verified courses, so unverified ones never appear here.
+     */
+    const { courses: verifiedCourses } = usePosts();
+
+    const courses = verifiedCourses.map((course) => course.code);
+
+    // Keep the current selection visible even if its course is no
+    // longer in the list (for example, while the list is loading).
+    if (value && !courses.includes(value)) {
+        courses.unshift(value);
+    }
+
     const [isOpen, setIsOpen] = useState(false);
 
     const containerRef = useRef<HTMLDivElement>(null);

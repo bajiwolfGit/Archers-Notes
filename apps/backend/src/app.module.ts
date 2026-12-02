@@ -6,6 +6,7 @@ import { AppService } from './app.service.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { auth } from './auth.js';
 import { UsersModule } from './users/users.module.js';
+import { PostsModule } from './posts/posts.module.js';
 import { CoursesModule } from './courses/courses.module.js';
 import { FollowsModule } from './follows/follows.module.js';
 
@@ -15,6 +16,7 @@ import { FollowsModule } from './follows/follows.module.js';
     PrismaModule,
     BetterAuthModule.forRoot({ auth }),
     UsersModule,
+    PostsModule,
     CoursesModule,
     FollowsModule,
   ],
