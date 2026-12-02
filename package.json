@@ -2,6 +2,7 @@
   "name": "Archers-Notes",
   "private": true,
   "packageManager": "npm@11.19.1",
+  "type": "module",
   "scripts": {
     "build": "dotenv -e .env -- npx turbo run build",
     "dev": "dotenv -e .env -- npx turbo run dev",
