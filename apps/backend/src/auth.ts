@@ -84,7 +84,7 @@ export const auth = betterAuth({
   secret: process.env.BETTER_AUTH_SECRET,
 
   // Frontend 
-  trustedOrigins: ["http://localhost:3000"],
+  trustedOrigins: ["http://localhost:3000", "https://archers-notes.vercel.app"],
 
   emailAndPassword: {
     enabled: true,
