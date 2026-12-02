@@ -4,13 +4,8 @@ RUN apt-get update -y && apt-get install -y openssl ca-certificates && rm -rf /v
 
 WORKDIR /app
 
-
 COPY package.json ./
-COPY package-lock.json* ./
-
-
-RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
-
+RUN npm install
 
 COPY . .
 
