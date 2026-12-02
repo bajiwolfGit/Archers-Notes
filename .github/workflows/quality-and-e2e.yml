@@ -150,6 +150,11 @@ jobs:
           done
           psql "$DATABASE_URL" -c "UPDATE users SET role = 'admin' WHERE gmail = 'admin@dlsu.edu.ph';"
 
+      - name: Seed courses and sample posts
+        run: |
+          psql "$DATABASE_URL" -f tests/robot/seed/courses.sql
+          python tests/robot/seed/seed_posts.py
+
       # Tests tagged guessed-selectors depend on components nobody has reviewed yet
       - name: Run Robot tests
         run: robot --exclude guessed-selectors --outputdir results/tests tests/robot

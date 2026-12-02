@@ -1,11 +1,17 @@
 *** Settings ***
 Library           Browser    timeout=15s    retry_assertions_for=8s
+Library           String
+Library           ../authorization/api_client.py
+Library           ../seed/seed_posts.py
 
 *** Variables ***
 ${FRONTEND_URL}           %{FRONTEND_URL=http://localhost:3000}
 ${HEADLESS}               ${TRUE}
 ${VIEWPORT_WIDTH}         ${1440}
 ${VIEWPORT_HEIGHT}        ${900}
+${STUDENT_ONE}           %{TEST_STUDENT_EMAIL=student1@dlsu.edu.ph}
+${STUDENT_TWO}           %{TEST_STUDENT_TWO_EMAIL=student2@dlsu.edu.ph}
+${PASSWORD}               %{TEST_PASSWORD=CiTestPassw0rd!}
 
 ${POST_MODAL}             css=[role="dialog"][aria-labelledby="post-notes-title"]
 ${CONFIRM_DIALOG}         css=[role="alertdialog"]
@@ -91,3 +97,31 @@ Click In Confirm Dialog
 Open Admin Notes
     Open App    /admin/notes
     Get Element Count    css=h1:text-is("Notes")    ==    1
+
+Sign In As
+    [Arguments]    ${email}
+    ${header}=    Sign In    ${email}    ${PASSWORD}
+    @{pairs}=    Split String    ${header}    ;${SPACE}
+    FOR    ${pair}    IN    @{pairs}
+        ${name}    ${value}=    Split String    ${pair}    =    max_split=1
+        Add Cookie    ${name}    ${value}    domain=localhost    path=/
+    END
+
+Own Posts Should Contain
+    [Arguments]    ${email}    ${text}
+    Wait Until Keyword Succeeds    8s    500ms    Check Own Posts    ${email}    ${text}    ${True}
+
+Own Posts Should Not Contain
+    [Arguments]    ${email}    ${text}
+    Check Own Posts    ${email}    ${text}    ${False}
+
+Check Own Posts
+    [Arguments]    ${email}    ${text}    ${expected}
+    ${cookie}=    Sign In    ${email}    ${PASSWORD}
+    ${status}    ${body}=    Api Request    GET    /posts/mine    cookie=${cookie}
+    Should Be Equal As Integers    ${status}    200
+    IF    ${expected}
+        Should Contain    ${body}    ${text}
+    ELSE
+        Should Not Contain    ${body}    ${text}
+    END

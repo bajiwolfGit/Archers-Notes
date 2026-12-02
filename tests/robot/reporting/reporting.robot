@@ -5,13 +5,15 @@ Test Setup        Start Test Context
 Test Tags         reporting    ui
 
 *** Variables ***
-${OTHER_POST}          Lorem Ipsum
+${OTHER_POST}          Software Engineering Project Guidelines
+${OWN_POST}            Midterms Reviewer
 ${REPORT_HEADING}      css=h2:text-is("Submit a Report")
 ${SUCCESS_HEADING}     css=h2:text-is("Report Submitted Successfully!")
 
 *** Test Cases ***
 Own Post Has No Report Option
-    Search For    Midterms Reviewer
+    Sign In As    ${STUDENT_ONE}
+    Search For    ${OWN_POST}
     Get Element Count    ${MORE_OPTIONS_BUTTON}    ==    0
 
 Student Can Open The Report Form On Another Users Post

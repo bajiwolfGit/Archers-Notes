@@ -1,4 +1,4 @@
-"""Small HTTP helper for the Robot authorization tests"""
+"""Small HTTP helper for the Robot authorization tests (standard library only)."""
 
 import json
 import os

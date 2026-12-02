@@ -11,33 +11,30 @@ ${NEW_COMMENT}         Comment written by the CI suite
 *** Test Cases ***
 Liking A Post Adds One To The Count
     Search For    ${POST_UNDER_TEST}
-    Get Text    ${LIKE_BUTTON}    ==    67
+    Get Text    ${LIKE_BUTTON}    ==    0
     Get Attribute    ${LIKE_BUTTON}    aria-pressed    ==    false
     Click    ${LIKE_BUTTON}
-    Get Text    ${LIKE_BUTTON}    ==    68
+    Get Text    ${LIKE_BUTTON}    ==    1
     Get Attribute    ${LIKE_BUTTON}    aria-pressed    ==    true
 
 Unliking A Post Restores The Count
     Search For    ${POST_UNDER_TEST}
     Click    ${LIKE_BUTTON}
-    Get Text    ${LIKE_BUTTON}    ==    68
+    Get Text    ${LIKE_BUTTON}    ==    1
     Click    ${LIKE_BUTTON}
-    Get Text    ${LIKE_BUTTON}    ==    67
+    Get Text    ${LIKE_BUTTON}    ==    0
     Get Attribute    ${LIKE_BUTTON}    aria-pressed    ==    false
 
 Comment Button Opens The Post Page
     Search For    ${POST_UNDER_TEST}
     Click    css=article button[aria-label$="comments"]
-    Get Url    *=    /posts/1
-
-Post Page Shows The Existing Comment
-    [Tags]    guessed-selectors
-    Open App    /posts/1
-    Get Text    css=body    contains    Wow! Thank for this
+    Get Url    *=    /posts/
 
 Student Can Add A Comment
     [Tags]    guessed-selectors
-    Open App    /posts/1
+    Sign In As    ${STUDENT_ONE}
+    Search For    ${POST_UNDER_TEST}
+    Click    css=article button:text-is("${POST_UNDER_TEST}")
     Click    ${COMMENT_PLACEHOLDER}
     Keyboard Input    type    ${NEW_COMMENT}
     Click    ${COMMENT_SUBMIT_BUTTON}
