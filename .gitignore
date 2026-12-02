@@ -41,3 +41,13 @@ apps/backend/src/generated/
 
 # Python virtual environment
 .venv/
+
+# Robot Framework output
+results/
+tests/robot/**/log.html
+tests/robot/**/output.xml
+tests/robot/**/report.html
+tests/robot/**/playwright-log.txt
+**/browser/
+*.tsbuildinfo
+__pycache__/

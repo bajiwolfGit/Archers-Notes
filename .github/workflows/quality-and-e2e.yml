@@ -1,0 +1,159 @@
+name: Quality and E2E
+
+on:
+  push:
+    branches: [Development, main]
+  pull_request:
+    branches: [Development, main]
+
+concurrency:
+  group: quality-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# throwaway values for ci only
+env:
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/archers_test
+  BETTER_AUTH_SECRET: ci-only-secret-0123456789-0123456789-abcdef
+  BETTER_AUTH_URL: http://localhost:5000
+  GOOGLE_CLIENT_ID: ci-dummy-client-id.apps.googleusercontent.com
+  GOOGLE_CLIENT_SECRET: ci-dummy-client-secret
+  SUPABASE_URL: https://ci-dummy.supabase.co
+  SUPABASE_PUBLISHABLE_KEY: ci-dummy-key
+  SUPABASE_SECRET_KEY: ci-dummy-key
+  SUPABASE_JWKS_URL: https://ci-dummy.supabase.co/auth/v1/.well-known/jwks.json
+  NEXT_PUBLIC_BACKEND_URL: http://localhost:5000
+  BACKEND_URL: http://localhost:5000
+  FRONTEND_URL: http://localhost:3000
+  TEST_PASSWORD: CiTestPassw0rd!
+  TURBO_TELEMETRY_DISABLED: "1"
+
+jobs:
+  quality:
+    name: Lint, unit tests and production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm install -g npm@11.19.1
+
+      - run: npm ci
+
+      - name: Lint
+        run: npx turbo run lint
+
+      - name: Backend unit tests
+        run: npm test --workspace=backend
+
+      # runs turbo directly instead of "npm run build", which needs a .env file
+      - name: Production build
+        run: npx turbo run build
+
+  e2e:
+    name: Robot Framework end-to-end
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: archers_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm install -g npm@11.19.1
+
+      - run: npm ci
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: tests/robot/requirements.txt
+
+      - name: Install Robot Framework and Chromium
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r tests/robot/requirements.txt
+          python -m Browser.entry init chromium
+
+      - name: Build backend and frontend
+        run: npx turbo run build
+
+      - name: Create database tables
+        working-directory: apps/backend
+        run: npx prisma db push
+
+      - name: Start backend and frontend
+        run: |
+          nohup npm run prod --workspace=backend > backend.log 2>&1 &
+          nohup npm run start --workspace=frontend > frontend.log 2>&1 &
+
+      - name: Wait for both servers
+        run: |
+          wait_for() {
+            for i in $(seq 1 60); do
+              code=$(curl -s -o /dev/null -w '%{http_code}' "$1" || true)
+              if [ "$code" != "000" ]; then
+                echo "$1 is up (HTTP $code)"
+                return 0
+              fi
+              sleep 2
+            done
+            echo "Timed out waiting for $1"
+            return 1
+          }
+          wait_for "$BACKEND_URL" || { cat backend.log; exit 1; }
+          wait_for "$FRONTEND_URL" || { cat frontend.log; exit 1; }
+
+      # Two students and one admin. Only @dlsu.edu.ph sign-ups are accepted.
+      - name: Seed test users
+        run: |
+          for user in student1 student2 admin; do
+            curl --fail-with-body -sS -X POST "$BACKEND_URL/api/auth/sign-up/email" \
+              -H "Content-Type: application/json" \
+              -H "Origin: $FRONTEND_URL" \
+              -d "{\"name\":\"CI $user\",\"email\":\"$user@dlsu.edu.ph\",\"password\":\"$TEST_PASSWORD\"}"
+            echo
+          done
+          psql "$DATABASE_URL" -c "UPDATE users SET role = 'admin' WHERE gmail = 'admin@dlsu.edu.ph';"
+
+      # Tests tagged guessed-selectors depend on components nobody has reviewed yet.
+      - name: Run Robot tests
+        run: robot --exclude guessed-selectors --outputdir results/tests tests/robot
+
+      - name: Upload test results and server logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: robot-results
+          path: |
+            results/tests
+            backend.log
+            frontend.log
+          if-no-files-found: warn
