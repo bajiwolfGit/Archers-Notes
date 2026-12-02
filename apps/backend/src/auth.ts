@@ -75,9 +75,11 @@ async function generateUniqueUsername(name: string): Promise<string> {
 }
 
 const appUrl =
-  process.env.VERCEL_ENV === "preview" && process.env.VERCEL_URL
-    ? `https://${process.env.VERCEUL_URL}`
-    : process.env.BETTER_AUTH_URL;
+  process.env.VERCEL_ENV === "production"
+    ? "https://archers-notes.vercel.app"
+    : process.env.VERCEL_ENV === "preview"
+      ? undefined
+      : process.env.BETTER_AUTH_URL || "http://localhost:5000";
 
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
@@ -87,8 +89,11 @@ export const auth = betterAuth({
   baseURL: appUrl,
   secret: process.env.BETTER_AUTH_SECRET,
 
-  // Frontend 
-  trustedOrigins: ["http://localhost:3000", "https://archers-notes.vercel.app", "https://*.vercel.app"],
+  trustedOrigins: [
+    "http://localhost:3000",
+    "https://archers-notes.vercel.app",
+    "https://*.vercel.app",
+  ],
 
   emailAndPassword: {
     enabled: true,
@@ -97,10 +102,7 @@ export const auth = betterAuth({
   plugins: [
     oAuthProxy({
       productionURL: "https://archers-notes.vercel.app",
-      currentURL: process.env.VERCEL_URL
-      ? `https://${process.env.VERCEL_URL}`
-      : undefined,
-    })
+    }),
   ],
 
   socialProviders: {
