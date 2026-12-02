@@ -6,7 +6,7 @@ import { JSON_BODY_LIMIT } from './posts/posts.constants.js';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
-  const allowedOrigins = ["https://localhost:3000", "https://archers-notes.vercel.app", ...(process.env.FRONTEND_URL ? [process.env.FRONTEND_URL] : []),];
+  const allowedOrigins = ["http://localhost:3000", "https://archers-notes.vercel.app", ...(process.env.FRONTEND_URL ? [process.env.FRONTEND_URL] : []),];
 
   // Frontend is now 3000
   app.enableCors({
