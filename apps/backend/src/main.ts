@@ -6,9 +6,28 @@ import { JSON_BODY_LIMIT } from './posts/posts.constants.js';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const allowedOrigins = ["https://localhost:3000", "https://archers-notes.vercel.app", ...(process.env.FRONTEND_URL ? [process.env.FRONTEND_URL] : []),];
 
   // Frontend is now 3000
-  app.enableCors({origin: "http://localhost:3000", credentials: true, });
+  app.enableCors({
+  origin: (origin, callback) => {
+    // Allow requests with no origin (e.g., server-to-server or curl/Postman)
+    if (!origin) return callback(null, true);
+
+    const isAllowed =
+      allowedOrigins.includes(origin) ||
+      /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin);
+
+    if (isAllowed) {
+      return callback(null, true);
+    }
+
+    return callback(new Error(`Origin ${origin} not allowed by CORS`), false);
+  },
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+});
 
   // Post files arrive as base64 inside the JSON body, which is far larger
   // than Express's default 100kb limit.
