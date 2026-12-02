@@ -236,4 +236,29 @@ async removeCourse(userId: string, courseId: number) {
 
   return this.getProfile(userId);
 }
+
+// Search a user
+async searchUsers(query: string) {
+  const searchTerm = query.trim();
+
+  if (!searchTerm) {
+    return [];
+  }
+
+  return this.prisma.users.findMany({
+    where: {
+      OR: [
+        { name: { contains: searchTerm, mode: 'insensitive' } },
+        { username: { contains: searchTerm, mode: 'insensitive' } },
+      ],
+    },
+    select: {
+      id: true,
+      name: true,
+      username: true,
+      avatar_url: true,
+    },
+    take: 20,
+  });
+}
 }

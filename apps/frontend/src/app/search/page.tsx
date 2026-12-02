@@ -10,6 +10,7 @@ import MainLayout from "@/components/layout/main-layout";
 import RecentPosts from "@/components/home/recent-posts";
 import PostCard from "@/components/home/post-card";
 import { usePosts } from "@/context/posts-context";
+import { searchUsers, type ApiUser } from "@/lib/users-api";
 
 type SearchSort = "Relevant" | "Latest" | "Trending";
 type SearchTab = "All" | "Notes" | "Courses" | "People";
@@ -29,14 +30,61 @@ function SearchResults() {
     const query = searchParams.get("q")?.trim() ?? "";
     const normalizedQuery = query.toLowerCase();
 
-    const { posts } = usePosts();
+    const { posts, currentUserId } = usePosts();
 
     // Search category and sorting states.
     const [activeTab, setActiveTab] = useState<SearchTab>("All");
     const [sortBy, setSortBy] = useState<SearchSort>("Relevant");
     const [sortOpen, setSortOpen] = useState(false);
 
+    // People search results retrieved from the backend.
+    const [peopleResults, setPeopleResults] = useState<ApiUser[]>([]);
+    const [peopleLoading, setPeopleLoading] = useState(false);
+    const [peopleError, setPeopleError] = useState<string | null>(null);
+
     const sortRef = useRef<HTMLDivElement>(null);
+
+    // Search registered users whenever the search query changes.
+    useEffect(() => {
+        let cancelled = false;
+
+        async function loadPeople() {
+            if (!query) {
+                setPeopleResults([]);
+                setPeopleError(null);
+                setPeopleLoading(false);
+                return;
+            }
+
+            setPeopleLoading(true);
+            setPeopleError(null);
+
+            try {
+                const users = await searchUsers(query);
+
+                if (!cancelled) {
+                    setPeopleResults(users);
+                }
+            } catch (error) {
+                console.error("Failed to search users:", error);
+
+                if (!cancelled) {
+                    setPeopleError("Unable to load people. Please try again.");
+                    setPeopleResults([]);
+                }
+            } finally {
+                if (!cancelled) {
+                    setPeopleLoading(false);
+                }
+            }
+        }
+
+        loadPeople();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [query]);
 
     // Close the sorting dropdown when clicking outside.
     useEffect(() => {
@@ -89,25 +137,6 @@ function SearchResults() {
             course.toLowerCase().includes(normalizedQuery)
     );
 
-    // Find unique matching authors from existing posts.
-    const peopleResults = Array.from(
-        new Map(
-            posts
-                .filter((post) => post.authorId != null)
-                .map((post) => [
-                    post.authorId,
-                    {
-                        id: post.authorId,
-                        name: post.name,
-                    },
-                ])
-        ).values()
-    ).filter(
-        (person) =>
-            normalizedQuery.length > 0 &&
-            person.name.toLowerCase().includes(normalizedQuery)
-    );
-
     // Sort matching notes without modifying PostsContext.
     const sortedResults = [...noteResults].sort((a, b) => {
         if (sortBy === "Trending") {
@@ -145,8 +174,8 @@ function SearchResults() {
             : activeTab === "Courses"
             ? courseResults.length
             : activeTab === "People"
-            ? peopleResults.length
-            : totalResults;
+            ? peopleResults.length + (peopleLoading || peopleError ? 1 : 0)
+            : totalResults + (peopleLoading || peopleError ? 1 : 0);
 
     // Determine which result sections should be visible.
     const showNotes =
@@ -362,7 +391,7 @@ function SearchResults() {
                         )}
 
                         {/* People Results */}
-                        {showPeople && peopleResults.length > 0 && (
+                        {showPeople && (
                             <section>
                                 <div className="mb-4 flex items-center justify-between">
                                     <h2 className="text-base font-semibold text-[#343B36]">
@@ -371,43 +400,53 @@ function SearchResults() {
 
                                     <span className="text-xs text-gray-500">
                                         {peopleResults.length}{" "}
-                                        {peopleResults.length === 1
-                                            ? "result"
-                                            : "results"}
+                                        {peopleResults.length === 1 ? "result" : "results"}
                                     </span>
                                 </div>
 
-                                <div className="space-y-3">
-                                    {peopleResults.map((person) => (
-                                        <Link
-                                            key={person.id}
-                                            href={
-                                                person.id === 1
-                                                    ? "/profile"
-                                                    : `/profile/${person.id}`
-                                            }
-                                            className="flex items-center gap-3 rounded-lg border border-gray-200 bg-white p-4 transition-colors hover:border-[#00A651]"
-                                        >
-                                            <Image
-                                                src="/assets/icons/profile.svg"
-                                                alt=""
-                                                width={36}
-                                                height={36}
-                                                className="shrink-0"
-                                            />
+                                {peopleLoading ? (
+                                    <p className="text-sm text-gray-500">
+                                        Searching people...
+                                    </p>
+                                ) : peopleError ? (
+                                    <p className="text-sm text-red-500">
+                                        {peopleError}
+                                    </p>
+                                ) : peopleResults.length > 0 ? (
+                                    <div className="space-y-3">
+                                        {peopleResults.map((person) => (
+                                            <Link
+                                                key={person.id}
+                                                href={
+                                                    person.id === currentUserId
+                                                        ? "/profile"
+                                                        : `/profile/${person.id}`
+                                                }
+                                                className="flex items-center gap-3 rounded-lg border border-gray-200 bg-white p-4 transition-colors hover:border-[#00A651]"
+                                            >
+                                                <Image
+                                                    src={person.avatar_url || "/assets/icons/profile.svg"}
+                                                    alt={`${person.name}'s profile picture`}
+                                                    width={36}
+                                                    height={36}
+                                                    className="h-9 w-9 shrink-0 rounded-full object-cover"
+                                                />
 
-                                            <div>
-                                                <p className="text-sm font-semibold text-[#343B36]">
-                                                    {person.name}
-                                                </p>
+                                                <div>
+                                                    <p className="text-sm font-semibold text-[#343B36]">
+                                                        {person.name}
+                                                    </p>
 
-                                                <p className="mt-1 text-xs text-gray-500">
-                                                    View Profile
-                                                </p>
-                                            </div>
-                                        </Link>
-                                    ))}
-                                </div>
+                                                    {/* Removed Username */}
+                                                </div>
+                                            </Link>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <p className="text-sm text-gray-500">
+                                        No matching people found.
+                                    </p>
+                                )}
                             </section>
                         )}
                     </div>
