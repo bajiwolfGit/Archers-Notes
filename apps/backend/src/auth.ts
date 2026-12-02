@@ -74,14 +74,17 @@ async function generateUniqueUsername(name: string): Promise<string> {
   throw new Error("Could not generate a unique username.");
 }
 
-
+const appUrl =
+  process.env.VERCEL_ENV === "preview" && process.env.VERCEL_URL
+    ? `https://${process.env.VERCEUL_URL}`
+    : process.env.BETTER_AUTH_URL;
 
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
 
-  baseURL: process.env.BETTER_AUTH_URL,
+  baseURL: appUrl,
   secret: process.env.BETTER_AUTH_SECRET,
 
   // Frontend 
