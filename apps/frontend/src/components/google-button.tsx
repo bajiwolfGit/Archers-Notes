@@ -1,17 +1,17 @@
 "use client";
 import { authClient } from "@/lib/auth-client";
-import Image from "next/image";
 
 export function GoogleButton() {
-const handleGoogleSignIn = async () => { 
-try { await authClient.signIn.social({
-provider: "google",
-callbackURL: "http://localhost:3000/main",
-});
-} catch (error) {
-console.error("Google sign-in failed:", error);
-}
-};
+	const handleGoogleSignIn = async () => {
+		try {
+			await authClient.signIn.social({
+				provider: "google",
+				callbackURL: `${window.location.origin}/main`,
+			});
+		} catch (error) {
+			console.error("Google sign-in failed:", error);
+		}
+	};
 
 	return (
 		<button
