@@ -11,7 +11,7 @@ RUN npm install --no-audit --no-fund
 
 COPY . .
 
-RUN npx prisma generate && npx nest build
+RUN DATABASE_URL="postgresql://postgres:postgres@localhost:5432/postgres" npx prisma generate && npx nest build
 
 # --- Runtime Stage ---
 FROM node:22-slim AS runner
