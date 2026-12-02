@@ -4,7 +4,7 @@
     "backend": {
       "root": "apps/backend",
       "runtime": "node",
-      "entrypoint": "dist/bundle.cjs"
+      "entrypoint": "entrypoint.cjs"
     },
     "frontend": {
       "root": "apps/frontend",
