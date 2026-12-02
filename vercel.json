@@ -4,7 +4,7 @@
     "backend": {
       "root": "apps/backend",
       "runtime": "node",
-      "entrypoint": "src/main.ts"
+      "entrypoint": "src/main.mts"
     },
     "frontend": {
       "root": "apps/frontend",
