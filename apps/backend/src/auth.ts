@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { betterAuth } from "better-auth";
+import { oAuthProxy } from "better-auth/plugins";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "./generated/prisma/client.js";
@@ -84,11 +85,20 @@ export const auth = betterAuth({
   secret: process.env.BETTER_AUTH_SECRET,
 
   // Frontend 
-  trustedOrigins: ["http://localhost:3000", "https://archers-notes.vercel.app", "archers-notes.vercel.app"],
+  trustedOrigins: ["http://localhost:3000", "https://archers-notes.vercel.app", "https://*.vercel.app"],
 
   emailAndPassword: {
     enabled: true,
   },
+
+  plugins: [
+    oAuthProxy({
+      productionURL: "https://archers-notes.vercel.app",
+      currentURL: process.env.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL}`
+      : undefined,
+    })
+  ],
 
   socialProviders: {
     google: {
