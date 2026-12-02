@@ -34,6 +34,7 @@ yarn-error.log*
 
 # src
 apps/backend/src/generated/
+*.tsbuildinfo
 
 # Misc
 .DS_Store
