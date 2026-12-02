@@ -2,7 +2,9 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
     "backend": {
-      "root": "apps/backend"
+      "root": "apps/backend",
+      "runtime": "node",
+      "entrypoint": "src/main.ts"
     },
     "frontend": {
       "root": "apps/frontend",
