@@ -6,8 +6,14 @@ import { CoursesService } from './courses.service.js';
 export class CoursesController {
   constructor(private readonly coursesService: CoursesService) {}
 
-  // Verified courses only, for the course dropdown and course lists
+  // Every course, verified or not (used by the edit-profile course picker)
   @Get()
+  getAllCourses() {
+    return this.coursesService.getAllCourses();
+  }
+
+  // Verified courses only, for the course dropdown when posting a note
+  @Get('verified')
   @AllowAnonymous()
   findVerified() {
     return this.coursesService.findVerified();

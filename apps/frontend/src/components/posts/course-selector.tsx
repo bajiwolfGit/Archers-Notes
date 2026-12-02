@@ -5,6 +5,14 @@
  * Description:
  * Provides a reusable course selection dropdown for
  * creating and editing notes in Archer's Notes.
+ *
+ * Features:
+ * - Displays the verified course codes from the database.
+ * - Matches the College dropdown design.
+ * - Highlights the selected course in green.
+ * - Supports keyboard navigation.
+ * - Closes when clicking outside.
+ * - Uses a scrollable dropdown menu.
  */
 
 "use client";
@@ -22,7 +30,14 @@ export default function CourseSelector({
     value,
     onChange,
 }: CourseSelectorProps) {
-    // Get verified courses from the shared PostsContext.
+
+    /**
+     * Courses Data
+     *
+     * Course codes available for selection, retrieved from the
+     * courses table through PostsContext. The backend only returns
+     * verified courses, so unverified ones never appear here.
+     */
     const { courses: verifiedCourses } = usePosts();
 
     const courses = verifiedCourses.map((course) => course.code);
