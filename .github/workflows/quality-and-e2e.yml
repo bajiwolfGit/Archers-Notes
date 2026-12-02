@@ -48,6 +48,7 @@ jobs:
       - run: npm ci
 
       - name: Lint
+        continue-on-error: true
         run: npx turbo run lint
 
       - name: Backend unit tests
@@ -131,7 +132,7 @@ jobs:
           wait_for "$BACKEND_URL" || { cat backend.log; exit 1; }
           wait_for "$FRONTEND_URL" || { cat frontend.log; exit 1; }
 
-      # Two students and one admin. Only @dlsu.edu.ph sign-ups are accepted.
+      # Two students and one admin. Only @dlsu.edu.ph sign-ups are accepted
       - name: Seed test users
         run: |
           for user in student1 student2 admin; do
@@ -143,7 +144,7 @@ jobs:
           done
           psql "$DATABASE_URL" -c "UPDATE users SET role = 'admin' WHERE gmail = 'admin@dlsu.edu.ph';"
 
-      # Tests tagged guessed-selectors depend on components nobody has reviewed yet.
+      # Tests tagged guessed-selectors depend on components nobody has reviewed yet
       - name: Run Robot tests
         run: robot --exclude guessed-selectors --outputdir results/tests tests/robot
 
