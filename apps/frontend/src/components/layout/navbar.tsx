@@ -86,7 +86,7 @@ export default function Navbar({
         async function fetchProfile() {
             try {
                 const response = await fetch(
-                    `${process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000"}/users/me`,
+                    `${process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000"}/api/users/me`,
                     {
                         method: "GET",
                         credentials: "include",

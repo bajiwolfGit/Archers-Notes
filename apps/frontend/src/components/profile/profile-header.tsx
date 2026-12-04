@@ -117,7 +117,7 @@ export default function ProfileHeader({
 	async function handleSave(updatedProfile: ProfileData) {
 
 		const response = await fetch(
-			`${process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000"}/users/me`,
+			`${process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000"}/api/users/me`,
 			{
     			method: "PATCH",
       			credentials: "include",

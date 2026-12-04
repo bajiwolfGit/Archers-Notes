@@ -14,6 +14,8 @@ import NotificationSettings, {
 
 import AccountSettings from "@/components/settings/account-settings";
 
+import { API_URL } from "@/lib/posts-api";
+
 /**
  * File: app/settings/page.tsx
  *
@@ -46,9 +48,6 @@ interface UserProfileResponse {
     email_notifications: boolean;
     comment_notifications: boolean;
 }
-
-const API_URL =
-    process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
 
 const collegeIds: Record<string, number> = {
     BAGCED: 1,
