@@ -6,6 +6,9 @@ import { JSON_BODY_LIMIT } from './posts/posts.constants.js';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  // Global /api/*
+  app.setGlobalPrefix('api');
   const allowedOrigins = ["http://localhost:3000", "https://archers-notes.vercel.app", ...(process.env.FRONTEND_URL ? [process.env.FRONTEND_URL] : []),];
 
   // Frontend is now 3000
