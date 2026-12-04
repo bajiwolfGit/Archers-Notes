@@ -28,6 +28,8 @@ import { createPortal } from "react-dom";
 // Optimized icons used in the report form.
 import Image from "next/image";
 
+import { API_URL } from "@/lib/posts-api";
+
 /**
  * Props controlling the report dialog.
  * @property isOpen Whether the report form should be visible.
@@ -125,9 +127,6 @@ export default function ReportModal({
         setIsSubmitting(true);
 
         try {
-            const API_URL =
-                process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
-
             const response = await fetch(`${API_URL}/reports`, {
                 method: "POST",
                 headers: {

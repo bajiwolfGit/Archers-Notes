@@ -39,6 +39,7 @@ import {
 	type ProfileData,
 } from "./profile-types";
 
+import { API_URL } from "@/lib/posts-api";
 /**
  * ProfileHeaderProps Interface
  *
@@ -115,15 +116,14 @@ export default function ProfileHeader({
 	 * @returns void
 	 */
 	async function handleSave(updatedProfile: ProfileData) {
-
 		const response = await fetch(
-			`${process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000"}/api/users/me`,
+			`${API_URL}/users/me`,
 			{
-    			method: "PATCH",
-      			credentials: "include",
-      			headers: {
-        			"Content-Type": "application/json",
-    			},
+				method: "PATCH",
+				credentials: "include",
+				headers: {
+					"Content-Type": "application/json",
+				},
 				body: JSON.stringify({
 					name: updatedProfile.name,
 					bio: updatedProfile.bio,
