@@ -9,6 +9,8 @@
  * DOM or React.
  */
 
+// Make a random comment
+
 import type { Post } from "@/components/home/post-card";
 
 const isServer = typeof window === "undefined";
