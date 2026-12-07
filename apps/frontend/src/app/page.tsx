@@ -15,6 +15,12 @@
  * - Uses viewport-based dimensions for the landing page layout.
  */
 
+"use client";
+
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { authClient } from "@/lib/auth-client";
+
 // Component responsible for displaying the Archer's Notes logo.
 import { ArcherLogo } from "@/components/archers-notes-logo";
 
@@ -43,6 +49,20 @@ import { LandingPageDesign } from "@/components/landing-page-design";
  * @returns The Archer's Notes landing page.
  */
 export default function Home() {
+	const router = useRouter();
+    const { data: session, isPending } = authClient.useSession();
+
+    useEffect(() => {
+        if (!isPending && session?.user) {
+            router.replace("/main");
+        }
+    }, [session, isPending, router]);
+
+    // Wait until the session check finishes.
+    if (isPending || session?.user) {
+        return null;
+    }
+
 	return (
 		/*
 		 * Landing Page Container:

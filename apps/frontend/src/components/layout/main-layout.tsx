@@ -1,6 +1,10 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+
+import { useRouter } from "next/navigation";
+
+import { authClient } from "@/lib/auth-client";
 
 import Navbar from "./navbar";
 
@@ -17,6 +21,20 @@ interface MainLayoutProps {
 }
 
 export default function MainLayout({ children }: MainLayoutProps) {
+    const router = useRouter();
+    const { data: session, isPending } = authClient.useSession();
+
+    useEffect(() => {
+        if (!isPending && !session?.user) {
+            router.replace("/");
+        }
+    }, [session, isPending, router]);
+
+    // Prevent protected content from rendering before authentication is checked.
+    if (isPending || !session?.user) {
+        return null;
+    }
+
     return (
         <PostsProvider>
             <QuizzesProvider>
