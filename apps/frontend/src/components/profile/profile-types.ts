@@ -48,6 +48,8 @@ export interface ProfileData {
 	avatar: string | null;
 	cover: string | null;
 	createdAt: string;
+	contributions: number;
+	savedNotes: number;
 }
 
 /**
@@ -93,4 +95,6 @@ export const initialProfile: ProfileData = {
 	avatar: null,
 	cover: null,
 	createdAt: "",
+	contributions: 0,
+	savedNotes: 0,
 };

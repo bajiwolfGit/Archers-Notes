@@ -59,6 +59,20 @@ async getProfile(userId: string) {
     throw new NotFoundException('User not found');
   }
 
+  const [contributions, savedNotes] = await Promise.all([
+    this.prisma.posts.count({
+      where: {
+        user_id: userId,
+        status: 'published',
+      },
+    }),
+    this.prisma.saved_notes.count({
+      where: {
+        user_id: userId,
+      },
+    }),
+  ]);
+
   return {
     id: user.id,
     name: user.name,
@@ -68,6 +82,8 @@ async getProfile(userId: string) {
     avatar_url: user.avatar_url,
     cover_url: user.cover_url,
     created_at: user.created_at,
+    contributions,
+    savedNotes,
     college: user.colleges,
     courses: user.user_courses.map((item) => item.courses),
     college_id: user.college_id,
@@ -122,6 +138,13 @@ async getPublicProfile(userId: string) {
     throw new NotFoundException('User not found');
   }
 
+  const contributions = await this.prisma.posts.count({
+    where: {
+      user_id: userId,
+      status: 'published',
+    },
+  });
+
   return {
     id: user.id,
     name: user.name,
@@ -130,6 +153,7 @@ async getPublicProfile(userId: string) {
     avatar_url: user.avatar_url,
     cover_url: user.cover_url,
     created_at: user.created_at,
+    contributions,
     college_id: user.college_id,
     college: user.colleges,
     program: user.program,

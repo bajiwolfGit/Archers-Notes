@@ -194,14 +194,18 @@ const accountAge = getAccountAge(profile.createdAt);
 			{/* Account Statistics */}
 			<section className="grid grid-cols-2 gap-4">
 				<div>
-					<p className="text-sm font-semibold">2</p>
+					<p className="text-sm font-semibold">
+						{profile.contributions}
+					</p>
 					<p className="text-xs text-gray-400">
 						Contributions
 					</p>
 				</div>
 
 				<div>
-					<p className="text-sm font-semibold">4</p>
+					<p className="text-sm font-semibold">
+						{isOwnProfile ? profile.savedNotes : "—"}
+					</p>
 					<p className="text-xs text-gray-400">
 						Saved Notes
 					</p>

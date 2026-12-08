@@ -39,6 +39,8 @@ interface UserProfileResponse {
   avatar_url: string | null;
   cover_url: string | null;
   created_at: string;
+  contributions: number;
+  savedNotes: number;
 
   college_id: number | null;
   college: {
@@ -124,6 +126,8 @@ export default function ProfilePage() {
           cover: user.cover_url,
           createdAt: user.created_at,
           courses: user.courses ?? [],
+          contributions: user.contributions ?? 0,
+          savedNotes: user.savedNotes ?? 0,
         }));
 
       } catch (err) {

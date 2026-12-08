@@ -58,6 +58,7 @@ interface PublicProfileResponse {
 	avatar_url: string | null;
 	cover_url: string | null;
 	created_at: string;
+	contributions: number;
 	college_id: number | null;
 	college: {
 		college_id: number;
@@ -169,6 +170,8 @@ export default function OtherProfilePage() {
 				avatar: user.avatar_url,
 				cover: user.cover_url,
 				createdAt: user.created_at,
+				contributions: user.contributions ?? 0,
+				savedNotes: 0,
 			});
 		} catch (err) {
 			console.error("Profile fetch error:", err);
