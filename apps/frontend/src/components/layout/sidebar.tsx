@@ -36,6 +36,9 @@ import AddCourseModal from "./add-course-modal";
 // Reusable footer displayed below the sidebar navigation.
 import SidebarFooter from "./sidebar-footer";
 
+// Saved Notes
+import { useSavedNotes } from "@/context/saved-notes-context";
+
 /**
  * Courses Data
  *
@@ -59,21 +62,6 @@ interface Course {
 }
 
 const COURSES_STORAGE_KEY = "archers-notes-courses";
-
-/**
- * Saved Notes Data
- *
- * Contains a predefined list of saved note titles
- * displayed in the expandable Saved Notes section.
- *
- * Currently uses static mock data.
- */
-const savedNotes = [
-	"Midterms Reviewer",
-	"Quiz 3 Notes",
-	"C Pointers",
-	"Calculus",
-];
 
 /**
  * SidebarProps Interface
@@ -106,6 +94,8 @@ interface SidebarProps {
  */
 export default function Sidebar({ onOpenPostNotes }: SidebarProps) {
 	
+	// List of Saved notes
+	const { savedNotes } = useSavedNotes();
 	/**
 	 * Courses Section State
 	 *
@@ -454,15 +444,22 @@ export default function Sidebar({ onOpenPostNotes }: SidebarProps) {
 						*/}
 						{savedNotesOpen && (
 							<div className="ml-14 mt-4 space-y-1 text-xs">
-								{savedNotes.map((note, index) => (
-									<Link
-										key={note}
-										href={`/main/saved-notes/${index + 1}`}
-										className="block rounded px-1 py-2 hover:bg-gray-100"
-									>
-									{note}
-									</Link>
-								))}
+								{savedNotes.length > 0 ? (
+									savedNotes.map((note) => (
+										<Link
+											key={note.id}
+											href={`/posts/${note.id}`}
+											title={note.title}
+											className="block truncate rounded px-1 py-2 hover:bg-gray-100"
+										>
+											{note.title}
+										</Link>
+									))
+								) : (
+									<p className="px-1 py-2 text-gray-400">
+										No saved notes yet.
+									</p>
+								)}
 							</div>
 						)}
 					</section>

@@ -32,6 +32,9 @@ import Link from "next/link";
 // Shared post context exposing edit and delete operations.
 import { usePosts } from "@/context/posts-context";
 
+// Saved notes context
+import { useSavedNotes } from "@/context/saved-notes-context";
+
 // Modal for browsing attached images at a larger size.
 import ImagePreview from "@/components/ui/image-preview";
 
@@ -105,7 +108,11 @@ export default function PostCard({
 
 	// Local interaction states; these do not update shared post data.
 	const [liked, setLiked] = useState(false);
-	const [saved, setSaved] = useState(false);
+	const [isSaving, setIsSaving] = useState(false);
+
+	const { isSaved, savePost, unsavePost } = useSavedNotes();
+
+	const saved = isSaved(post.id);
 
 	// Index of the image currently open in the preview; null closes it.
 	const [selectedImageIndex, setSelectedImageIndex] = useState<number | null>(null);
@@ -477,9 +484,29 @@ export default function PostCard({
 					{/* Bookmark */}
 					<button
 						type="button"
-						onClick={(e) => {
+						onClick={async (e) => {
 							e.stopPropagation();
-							setSaved(!saved);
+
+							if (isSaving) return;
+
+							setIsSaving(true);
+
+							try {
+								if (saved) {
+									await unsavePost(post.id);
+								} else {
+									await savePost(post.id);
+								}
+							} catch (error) {
+								console.error("Failed to update saved note:", error);
+								alert(
+									error instanceof Error
+										? error.message
+										: "Failed to update saved note."
+								);
+							} finally {
+								setIsSaving(false);
+							}
 						}}
 						aria-pressed={saved}
 						className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center"

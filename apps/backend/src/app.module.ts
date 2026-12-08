@@ -10,6 +10,7 @@ import { CoursesModule } from './courses/courses.module.js';
 import { FollowsModule } from './follows/follows.module.js';
 import { PostsModule } from './posts/posts.module.js';
 import { ReportsModule } from './reports/reports.module.js';
+import { SavedNotesModule } from './saved-notes/saved-notes.module.js';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { ReportsModule } from './reports/reports.module.js';
     FollowsModule,
     PostsModule,
     ReportsModule,
+    SavedNotesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

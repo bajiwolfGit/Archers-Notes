@@ -272,3 +272,19 @@ export function toDraft(apiPost: ApiPost): Draft {
         updatedAt: apiPost.updated_at,
     };
 }
+
+export function fetchSavedNotes(): Promise<ApiPost[]> {
+    return request<ApiPost[]>("/saved-notes");
+}
+
+export function saveNote(postId: string): Promise<{ message: string }> {
+    return request<{ message: string }>(`/saved-notes/${postId}`, {
+        method: "POST",
+    });
+}
+
+export function removeSavedNote(postId: string): Promise<{ message: string }> {
+    return request<{ message: string }>(`/saved-notes/${postId}`, {
+        method: "DELETE",
+    });
+}

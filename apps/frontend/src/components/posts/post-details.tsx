@@ -50,6 +50,9 @@ import ImagePreview from "@/components/ui/image-preview";
 // Shared TypeScript shape for post data.
 import type { Post } from "@/components/home/post-card";
 
+// Saved Notes
+import { useSavedNotes } from "@/context/saved-notes-context";
+
 // Sanitizes rich-text HTML before rendering it into the post body.
 import DOMPurify from "isomorphic-dompurify";
 
@@ -95,7 +98,11 @@ export default function PostDetails({
     // Post interactions: locally track pinned, liked, and saved states.
     const [isPinned, setIsPinned] = useState(false);
     const [liked, setLiked] = useState(false);
-    const [saved, setSaved] = useState(false);
+    const { isSaved, savePost, unsavePost } = useSavedNotes();
+
+    const [isSaving, setIsSaving] = useState(false);
+
+    const saved = isSaved(post.id);
 
     // Modals and menus: control the options menu and report/delete dialogs.
     const [showMoreMenu, setShowMoreMenu] = useState(false);
@@ -225,22 +232,22 @@ export default function PostDetails({
 
                         {/* Post Header */}
                         <div className="flex items-center gap-3">
-
-                            {/* Profile Picture */}
-                            <Link
-                                href={profileHref}
-                                aria-label={`View ${post.name}'s profile`}
-                                className="shrink-0"
-                            >
-                                <Image
-                                    src="/assets/icons/profile.svg"
-                                    alt=""
-                                    width={36}
-                                    height={36}
-                                    className="h-9 w-9 shrink-0"
-                                />
-                            </Link>
                             
+                                {/* Profile Picture */}
+                                <Link
+                                    href={profileHref}
+                                    aria-label={`View ${post.name}'s profile`}
+                                    className="shrink-0"
+                                >
+                                    <Image
+                                        src={post.avatar || "/assets/icons/profile.svg"}
+                                        alt={`${post.name}'s profile picture`}
+                                        width={36}
+                                        height={36}
+                                        className="h-9 w-9 shrink-0 rounded-full object-cover"
+                                        unoptimized
+                                    />
+                                </Link>
 
                             {/* Author */}
                             <div>
@@ -477,7 +484,29 @@ export default function PostDetails({
                                         {/* Bookmark */}
                                         <button
                                             type="button"
-                                            onClick={() => setSaved((previous) => !previous)}
+                                            onClick={async () => {
+                                                if (isSaving) return;
+
+                                                setIsSaving(true);
+
+                                                try {
+                                                    if (saved) {
+                                                        await unsavePost(post.id);
+                                                    } else {
+                                                        await savePost(post.id);
+                                                    }
+                                                } catch (error) {
+                                                    console.error("Failed to update saved note:", error);
+                                                    alert(
+                                                        error instanceof Error
+                                                            ? error.message
+                                                            : "Failed to update saved note."
+                                                    );
+                                                } finally {
+                                                    setIsSaving(false);
+                                                }
+                                            }}
+                                            disabled={isSaving}
                                             aria-pressed={saved}
                                             aria-label={saved ? "Unsave post" : "Save post"}
                                             className="ml-auto"
