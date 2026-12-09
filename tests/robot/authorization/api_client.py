@@ -5,9 +5,9 @@ import os
 import urllib.error
 import urllib.request
 
-BACKEND_URL = os.environ.get("BACKEND_URL", "http://localhost:5000").rstrip("/")
+BACKEND_URL = os.environ.get("BACKEND_URL", "http://localhost:5000/api").rstrip("/")
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:3000")
-AUTH_PATH = os.environ.get("AUTH_BASE_PATH", "/api/auth")
+AUTH_PATH = os.environ.get("AUTH_BASE_PATH", "/auth")
 
 
 def _send(method, path, body=None, cookie=None):

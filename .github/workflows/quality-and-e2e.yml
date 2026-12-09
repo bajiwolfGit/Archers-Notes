@@ -1,11 +1,7 @@
 name: Quality and E2E
 
 on:
-  push:
-    branches: [Development, main]
-  pull_request:
-    branches: [Development, main]
-
+  [push, pull_request]
 concurrency:
   group: quality-e2e-${{ github.ref }}
   cancel-in-progress: true
@@ -13,7 +9,7 @@ concurrency:
 permissions:
   contents: read
 
-# throwaway values for ci only
+# throwaway values for ci only.
 env:
   DATABASE_URL: postgresql://postgres:postgres@localhost:5432/archers_test
   BETTER_AUTH_SECRET: ci-only-secret-0123456789-0123456789-abcdef
@@ -24,9 +20,8 @@ env:
   SUPABASE_PUBLISHABLE_KEY: ci-dummy-key
   SUPABASE_SECRET_KEY: ci-dummy-key
   SUPABASE_JWKS_URL: https://ci-dummy.supabase.co/auth/v1/.well-known/jwks.json
-  NEXT_PUBLIC_BACKEND_URL: http://localhost:5000
-  BACKEND_URL: http://localhost:5000
-  FRONTEND_URL: http://localhost:3000
+  NEXT_PUBLIC_BACKEND_URL: http://localhost:5000/api
+  BACKEND_URL: http://localhost:5000/api
   TEST_PASSWORD: CiTestPassw0rd!
   TURBO_TELEMETRY_DISABLED: "1"
 
@@ -142,7 +137,7 @@ jobs:
       - name: Seed test users
         run: |
           for user in student1 student2 admin; do
-            curl --fail-with-body -sS -X POST "$BACKEND_URL/api/auth/sign-up/email" \
+            curl --fail-with-body -sS -X POST "$BACKEND_URL/auth/sign-up/email" \
               -H "Content-Type: application/json" \
               -H "Origin: $FRONTEND_URL" \
               -d "{\"name\":\"CI $user\",\"email\":\"$user@dlsu.edu.ph\",\"password\":\"$TEST_PASSWORD\"}"
