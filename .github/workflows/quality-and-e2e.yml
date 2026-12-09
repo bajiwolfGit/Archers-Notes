@@ -1,11 +1,7 @@
 name: Quality and E2E
 
 on:
-  push:
-    branches: [Development, main]
-  pull_request:
-    branches: [Development, main]
-
+  [push, pull_request]
 concurrency:
   group: quality-e2e-${{ github.ref }}
   cancel-in-progress: true
