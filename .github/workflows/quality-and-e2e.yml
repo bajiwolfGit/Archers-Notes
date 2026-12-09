@@ -13,7 +13,7 @@ permissions:
 env:
   DATABASE_URL: postgresql://postgres:postgres@localhost:5432/archers_test
   BETTER_AUTH_SECRET: ci-only-secret-0123456789-0123456789-abcdef
-  BETTER_AUTH_URL: http://localhost:5000/api
+  BETTER_AUTH_URL: http://localhost:5000
   GOOGLE_CLIENT_ID: ci-dummy-client-id.apps.googleusercontent.com
   GOOGLE_CLIENT_SECRET: ci-dummy-client-secret
   SUPABASE_URL: https://ci-dummy.supabase.co
@@ -138,7 +138,7 @@ jobs:
       - name: Seed test users
         run: |
           for user in student1 student2 admin; do
-            curl --fail-with-body -sS -X POST "$BACKEND_URL/auth/sign-up/email" \
+            curl --fail-with-body -sS -X POST "$BACKEND_URL/api/auth/sign-up/email" \
               -H "Content-Type: application/json" \
               -H "Origin: $FRONTEND_URL" \
               -d "{\"name\":\"CI $user\",\"email\":\"$user@dlsu.edu.ph\",\"password\":\"$TEST_PASSWORD\"}"
