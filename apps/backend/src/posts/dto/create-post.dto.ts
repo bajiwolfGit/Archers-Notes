@@ -1,17 +1,12 @@
 import { Transform, Type } from 'class-transformer';
 import {
-  ArrayMaxSize,
-  IsArray,
   IsIn,
   IsInt,
   IsOptional,
   IsString,
   MaxLength,
   Min,
-  ValidateNested,
 } from 'class-validator';
-import { MAX_FILES_PER_POST } from '../posts.constants.js';
-import { PostFileDto } from './post-file.dto.js';
 
 // The only statuses a user may choose. The rest (pending_review, archived,
 // deleted) are set by the server.
@@ -21,6 +16,9 @@ export type UserStatus = (typeof USER_STATUSES)[number];
 export const trimString = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
 
+// The text fields of a new post. The request may be JSON, or
+// multipart/form-data when files are attached (the files themselves arrive
+// in the "files" field and are checked in post-files.ts).
 export class CreatePostDto {
   // Title. May be left empty while the post is a draft.
   @IsOptional()
@@ -29,6 +27,8 @@ export class CreatePostDto {
   @MaxLength(200)
   header?: string;
 
+  // Form fields are always text, so "1" is turned into 1 first
+  @Type(() => Number)
   @IsInt()
   @Min(1)
   course_id: number;
@@ -41,11 +41,4 @@ export class CreatePostDto {
   @IsOptional()
   @IsIn(USER_STATUSES)
   status?: UserStatus;
-
-  @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(MAX_FILES_PER_POST)
-  @ValidateNested({ each: true })
-  @Type(() => PostFileDto)
-  files?: PostFileDto[];
 }

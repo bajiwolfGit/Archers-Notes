@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ForbiddenException,
@@ -6,30 +7,28 @@ import {
 } from '@nestjs/common';
 import { Prisma, post_status } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { SupabaseStorageService } from '../storage/supabase-storage.service.js';
 import { CreatePostDto, USER_STATUSES } from './dto/create-post.dto.js';
 import {
   ListMyPostsQueryDto,
   ListPostsQueryDto,
 } from './dto/list-posts-query.dto.js';
-import { PostFileDto } from './dto/post-file.dto.js';
 import { UpdatePostDto } from './dto/update-post.dto.js';
+import {
+  checkPostFiles,
+  type CheckedPostFile,
+  type UploadedPostFile,
+} from './post-files.js';
 import { MAX_FILES_PER_POST } from './posts.constants.js';
 
 // Most posts returned by one list request
 const LIST_LIMIT = 50;
 
-// Writing several multi-megabyte files can take longer than Prisma's default
-// 5 second transaction timeout.
-const FILE_TRANSACTION_TIMEOUT_MS = 30_000;
-
-// MIME types that do not fit in post_files.file_type (VARCHAR(50))
-const SHORT_FILE_TYPES: Record<string, string> = {
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
-    'docx',
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation':
-    'pptx',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
-};
+// A stored file, as written to post_files
+interface StoredFile {
+  file_url: string;
+  file_type: string;
+}
 
 // Everything the API returns about a post
 const postSelect = {
@@ -66,29 +65,16 @@ function toPostResponse(row: PostRow) {
   };
 }
 
-// The file_type to store: the one sent by the client, otherwise the MIME type
-// written at the start of the data URL.
-function resolveFileType(file: PostFileDto): string | null {
-  if (file.file_type) return file.file_type;
-
-  const mime = /^data:([^;,]+)/.exec(file.file_url)?.[1];
-  if (!mime) return null;
-  if (mime.length <= 50) return mime;
-
-  return SHORT_FILE_TYPES[mime] ?? null;
-}
-
-function toFileRow(file: PostFileDto) {
-  return { file_url: file.file_url, file_type: resolveFileType(file) };
-}
-
 function isUserStatus(status: post_status): boolean {
   return (USER_STATUSES as readonly string[]).includes(status);
 }
 
 @Injectable()
 export class PostsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: SupabaseStorageService,
+  ) {}
 
   // READ (feed): published posts only, newest first
   async findAll(query: ListPostsQueryDto = {}) {
@@ -156,33 +142,56 @@ export class PostsService {
     return toPostResponse(row);
   }
 
-  // CREATE: the logged-in user becomes the post's author
-  async create(userId: string, dto: CreatePostDto) {
+  // CREATE: the logged-in user becomes the post's author. Uploaded files go
+  // to the post-files bucket and post_files stores their URLs.
+  async create(
+    userId: string,
+    dto: CreatePostDto,
+    files: UploadedPostFile[] = [],
+  ) {
     const status = dto.status ?? post_status.draft;
     const header = dto.header ?? '';
 
+    const checkedFiles = checkPostFiles(files);
     this.ensurePublishable(status, header);
     await this.ensureVerifiedCourse(dto.course_id);
 
-    const row = await this.prisma.posts.create({
-      data: {
-        user_id: userId,
-        course_id: dto.course_id,
-        header,
-        body: dto.body,
-        status,
-        ...(dto.files?.length && {
-          post_files: { create: dto.files.map(toFileRow) },
-        }),
-      },
-      select: postSelect,
-    });
+    // The id is chosen here so the files can be stored under it before the
+    // post row exists
+    const postId = randomUUID();
+    const stored = await this.uploadFiles(userId, postId, checkedFiles);
 
-    return toPostResponse(row);
+    try {
+      const row = await this.prisma.posts.create({
+        data: {
+          post_id: postId,
+          user_id: userId,
+          course_id: dto.course_id,
+          header,
+          body: dto.body,
+          status,
+          ...(stored.length > 0 && {
+            post_files: { create: stored },
+          }),
+        },
+        select: postSelect,
+      });
+
+      return toPostResponse(row);
+    } catch (error) {
+      // The post was not saved, so its files would never be used
+      await this.storage.removePostFiles(stored.map((file) => file.file_url));
+      throw error;
+    }
   }
 
   // UPDATE: author only. Fields left out of the request stay as they are.
-  async update(postId: string, userId: string, dto: UpdatePostDto) {
+  async update(
+    postId: string,
+    userId: string,
+    dto: UpdatePostDto,
+    files: UploadedPostFile[] = [],
+  ) {
     const existing = await this.findOwnedPost(postId, userId);
 
     const statusChanges =
@@ -203,37 +212,46 @@ export class PostsService {
       await this.ensureVerifiedCourse(dto.course_id);
     }
 
+    const checkedFiles = checkPostFiles(files);
+
+    // Only ids that belong to this post count, so another post's files can
+    // never be touched
+    const removeIds = new Set(dto.remove_file_ids ?? []);
+    const removedFiles = existing.post_files.filter((file) =>
+      removeIds.has(file.file_id),
+    );
+
+    const fileCount =
+      existing.post_files.length - removedFiles.length + checkedFiles.length;
+
+    if (fileCount > MAX_FILES_PER_POST) {
+      throw new BadRequestException(
+        `A post can have at most ${MAX_FILES_PER_POST} files`,
+      );
+    }
+
     const now = new Date();
     const isBeingPublished =
       statusChanges && dto.status === post_status.published;
-    const addFiles = dto.add_files ?? [];
-    const removeFileIds = dto.remove_file_ids ?? [];
 
-    return this.prisma.$transaction(
-      async (tx) => {
-        if (removeFileIds.length > 0) {
-          // post_id in the filter keeps this from touching another post's files
+    const added = await this.uploadFiles(userId, postId, checkedFiles);
+
+    let response: ReturnType<typeof toPostResponse>;
+
+    try {
+      response = await this.prisma.$transaction(async (tx) => {
+        if (removedFiles.length > 0) {
           await tx.post_files.deleteMany({
-            where: { post_id: postId, file_id: { in: removeFileIds } },
+            where: {
+              post_id: postId,
+              file_id: { in: removedFiles.map((file) => file.file_id) },
+            },
           });
         }
 
-        if (addFiles.length > 0) {
-          const kept = await tx.post_files.count({
-            where: { post_id: postId },
-          });
-
-          if (kept + addFiles.length > MAX_FILES_PER_POST) {
-            throw new BadRequestException(
-              `A post can have at most ${MAX_FILES_PER_POST} files`,
-            );
-          }
-
+        if (added.length > 0) {
           await tx.post_files.createMany({
-            data: addFiles.map((file) => ({
-              post_id: postId,
-              ...toFileRow(file),
-            })),
+            data: added.map((file) => ({ post_id: postId, ...file })),
           });
         }
 
@@ -254,13 +272,25 @@ export class PostsService {
         });
 
         return toPostResponse(row);
-      },
-      { timeout: FILE_TRANSACTION_TIMEOUT_MS },
+      });
+    } catch (error) {
+      // Nothing was saved, so the new uploads are not needed
+      await this.storage.removePostFiles(added.map((file) => file.file_url));
+      throw error;
+    }
+
+    // Only now that the rows are gone are the removed files deleted from
+    // the bucket
+    await this.storage.removePostFiles(
+      removedFiles.map((file) => file.file_url),
     );
+
+    return response;
   }
 
   // DELETE (soft): author only. The row stays, its status becomes "deleted"
-  // and it stops appearing in every read above.
+  // and it stops appearing in every read above. Its files stay in the bucket
+  // as well, since the post_files rows still point to them.
   async remove(postId: string, userId: string) {
     await this.findOwnedPost(postId, userId);
 
@@ -276,7 +306,13 @@ export class PostsService {
   private async findOwnedPost(postId: string, userId: string) {
     const post = await this.prisma.posts.findUnique({
       where: { post_id: postId },
-      select: { user_id: true, status: true, header: true, course_id: true },
+      select: {
+        user_id: true,
+        status: true,
+        header: true,
+        course_id: true,
+        post_files: { select: { file_id: true, file_url: true } },
+      },
     });
 
     if (!post || post.status === post_status.deleted) {
@@ -291,6 +327,41 @@ export class PostsService {
     }
 
     return post;
+  }
+
+  // Uploads checked files to the post-files bucket under
+  // <userId>/<postId>/<random>.<ext>. If any upload fails, the ones that
+  // succeeded are deleted again and the error is passed on.
+  private async uploadFiles(
+    userId: string,
+    postId: string,
+    files: CheckedPostFile[],
+  ): Promise<StoredFile[]> {
+    const results = await Promise.allSettled(
+      files.map((file) =>
+        this.storage.uploadPostFile(
+          `${userId}/${postId}/${randomUUID()}.${file.extension}`,
+          file.data,
+          file.contentType,
+        ),
+      ),
+    );
+
+    const failure = results.find((result) => result.status === 'rejected');
+
+    if (failure) {
+      await this.storage.removePostFiles(
+        results.flatMap((result) =>
+          result.status === 'fulfilled' ? [result.value] : [],
+        ),
+      );
+      throw failure.reason;
+    }
+
+    return results.map((result, index) => ({
+      file_url: (result as PromiseFulfilledResult<string>).value,
+      file_type: files[index].fileType,
+    }));
   }
 
   // A draft may be untitled; a published post may not

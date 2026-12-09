@@ -24,7 +24,10 @@ export const API_URL = isServer
         : "/api";
 
 
-/** A file stored in the post_files table. file_url is a base64 data URL. */
+/**
+ * A file stored in the post_files table. file_url is the file's public URL
+ * in the Supabase "post-files" bucket.
+ */
 export interface ApiPostFile {
     file_id: string;
     file_url: string;
@@ -59,29 +62,48 @@ export interface ApiCourse {
     college: { college_id: number; name: string };
 }
 
-/** A new file to store with a post. */
-export interface NewPostFile {
-    file_url: string;
-    file_type?: string;
-}
-
-/** Body of POST /posts. */
+/** Fields of POST /posts. Files are uploaded to the bucket by the backend. */
 export interface CreatePostPayload {
     header: string;
     course_id: number;
     body: string;
     status: "draft" | "published";
-    files?: NewPostFile[];
+    files?: File[];
 }
 
-/** Body of PATCH /posts/:id. Anything left out stays as it is. */
+/** Fields of PATCH /posts/:id. Anything left out stays as it is. */
 export interface UpdatePostPayload {
     header?: string;
     course_id?: number;
     body?: string;
     status?: "draft" | "published";
-    add_files?: NewPostFile[];
+    // New files to add; the files already on the post are kept
+    files?: File[];
+    // file_id of each stored file to remove
     remove_file_ids?: string[];
+}
+
+/**
+ * Packs a create/update payload as multipart/form-data, the format the
+ * backend reads uploaded files from. Fields left undefined are not sent.
+ */
+function toFormData(payload: CreatePostPayload | UpdatePostPayload): FormData {
+    const form = new FormData();
+
+    for (const [key, value] of Object.entries(payload)) {
+        if (value === undefined) continue;
+
+        if (Array.isArray(value)) {
+            // Repeating a field name sends a list
+            for (const item of value) {
+                form.append(key, item);
+            }
+        } else {
+            form.append(key, String(value));
+        }
+    }
+
+    return form;
 }
 
 /** Draft shape used by the drafts page and the note editor. */
@@ -102,7 +124,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
         ...init,
         credentials: "include",
         headers: {
-            ...(init.body ? { "Content-Type": "application/json" } : {}),
+            // FormData sets its own Content-Type (with the boundary between
+            // parts), so it is only set here for JSON text
+            ...(typeof init.body === "string"
+                ? { "Content-Type": "application/json" }
+                : {}),
             ...init.headers,
         },
     });
@@ -126,7 +152,7 @@ async function readErrorMessage(response: Response): Promise<string> {
     }
 
     if (response.status === 413) {
-        return "Your note is too large. Try removing some images or files.";
+        return "A file is too large. Each image or file must be 5 MB or smaller.";
     }
 
     try {
@@ -181,7 +207,7 @@ export function fetchCourses(): Promise<ApiCourse[]> {
 export function createPost(payload: CreatePostPayload): Promise<ApiPost> {
     return request<ApiPost>("/posts", {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: toFormData(payload),
     });
 }
 
@@ -191,7 +217,7 @@ export function updatePost(
 ): Promise<ApiPost> {
     return request<ApiPost>(`/posts/${postId}`, {
         method: "PATCH",
-        body: JSON.stringify(payload),
+        body: toFormData(payload),
     });
 }
 

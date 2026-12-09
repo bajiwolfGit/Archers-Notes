@@ -4,12 +4,46 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import type { SupabaseStorageService } from '../storage/supabase-storage.service.js';
+import type { UploadedPostFile } from './post-files.js';
 import { PostsService } from './posts.service.js';
 
 const AUTHOR = '11111111-1111-4111-8111-111111111111';
 const STRANGER = '22222222-2222-4222-8222-222222222222';
 const POST_ID = '33333333-3333-4333-8333-333333333333';
-const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+const BUCKET_URL = 'https://demo.supabase.co/storage/v1/object/public/post-files/';
+const PNG = `${BUCKET_URL}${AUTHOR}/${POST_ID}/existing.png`;
+
+// Files as multer hands them over
+function upload(
+  mimetype: string,
+  bytes: number[] | string,
+  originalname = 'file',
+): UploadedPostFile {
+  const buffer = Buffer.from(bytes as never);
+  return { originalname, mimetype, size: buffer.length, buffer };
+}
+
+const pngUpload = () =>
+  upload('image/png', [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0], 'a.png');
+const pdfUpload = () => upload('application/pdf', '%PDF-1.7 ...', 'b.pdf');
+const pptxUpload = () =>
+  upload(
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    [0x50, 0x4b, 0x03, 0x04, 0],
+    'c.pptx',
+  );
+
+// Stands in for Supabase Storage: each upload "succeeds" and returns a URL
+// built from the path it was given
+function createStorageMock() {
+  return {
+    uploadPostFile: vi.fn((path: string) =>
+      Promise.resolve(`${BUCKET_URL}${path}`),
+    ),
+    removePostFiles: vi.fn().mockResolvedValue(undefined),
+  };
+}
 
 // A row shaped like what Prisma returns for the service's select
 function postRow(overrides: Record<string, unknown> = {}) {
@@ -35,6 +69,7 @@ function ownedRow(overrides: Record<string, unknown> = {}) {
     status: 'published',
     header: 'Midterms Reviewer',
     course_id: 1,
+    post_files: [{ file_id: 'f1', file_url: PNG }],
     ...overrides,
   };
 }
@@ -50,7 +85,6 @@ function createPrismaMock() {
     post_files: {
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
       createMany: vi.fn().mockResolvedValue({ count: 0 }),
-      count: vi.fn().mockResolvedValue(0),
     },
     courses: {
       findUnique: vi.fn().mockResolvedValue({ is_verified: true }),
@@ -68,11 +102,16 @@ function createPrismaMock() {
 
 describe('PostsService', () => {
   let prisma: ReturnType<typeof createPrismaMock>;
+  let storage: ReturnType<typeof createStorageMock>;
   let service: PostsService;
 
   beforeEach(() => {
     prisma = createPrismaMock();
-    service = new PostsService(prisma as unknown as PrismaService);
+    storage = createStorageMock();
+    service = new PostsService(
+      prisma as unknown as PrismaService,
+      storage as unknown as SupabaseStorageService,
+    );
   });
 
   describe('findAll', () => {
@@ -233,26 +272,85 @@ describe('PostsService', () => {
       ).rejects.toThrow('Course 9 does not exist');
     });
 
-    it('stores attached files in post_files with a file type', async () => {
-      await service.create(AUTHOR, {
-        course_id: 1,
-        header: 'With files',
-        files: [
-          { file_url: PNG },
-          { file_url: 'data:application/pdf;base64,JVBERi0=', file_type: 'pdf' },
-          {
-            file_url:
-              'data:application/vnd.openxmlformats-officedocument.presentationml.presentation;base64,UEsDBA==',
-          },
-        ],
-      });
+    it('uploads files to the bucket and stores their URLs in post_files', async () => {
+      await service.create(
+        AUTHOR,
+        { course_id: 1, header: 'With files' },
+        [pngUpload(), pdfUpload(), pptxUpload()],
+      );
 
-      const files = prisma.posts.create.mock.calls[0][0].data.post_files.create;
-      expect(files).toEqual([
-        { file_url: PNG, file_type: 'image/png' },
-        { file_url: 'data:application/pdf;base64,JVBERi0=', file_type: 'pdf' },
-        expect.objectContaining({ file_type: 'pptx' }),
+      const { data } = prisma.posts.create.mock.calls[0][0];
+      const paths = storage.uploadPostFile.mock.calls.map(([path]) => path);
+
+      // Stored under <author>/<the new post's id>/
+      for (const path of paths) {
+        expect(path.startsWith(`${AUTHOR}/${data.post_id}/`)).toBe(true);
+      }
+      expect(paths.map((path) => path.split('.').pop())).toEqual([
+        'png',
+        'pdf',
+        'pptx',
       ]);
+      expect(data.post_files.create).toEqual([
+        { file_url: `${BUCKET_URL}${paths[0]}`, file_type: 'image/png' },
+        { file_url: `${BUCKET_URL}${paths[1]}`, file_type: 'application/pdf' },
+        { file_url: `${BUCKET_URL}${paths[2]}`, file_type: 'pptx' },
+      ]);
+    });
+
+    it('rejects a file of the wrong type before uploading anything', async () => {
+      await expect(
+        service.create(AUTHOR, { course_id: 1, header: 'x' }, [
+          pngUpload(),
+          upload('text/html', '<script>', 'evil.html'),
+        ]),
+      ).rejects.toThrow('evil.html is not an allowed file type');
+
+      expect(storage.uploadPostFile).not.toHaveBeenCalled();
+      expect(prisma.posts.create).not.toHaveBeenCalled();
+    });
+
+    it('does not upload anything when the course is not verified', async () => {
+      prisma.courses.findUnique.mockResolvedValue({ is_verified: false });
+
+      await expect(
+        service.create(AUTHOR, { course_id: 9, header: 'x' }, [pngUpload()]),
+      ).rejects.toThrow(BadRequestException);
+      expect(storage.uploadPostFile).not.toHaveBeenCalled();
+    });
+
+    it('deletes the uploaded files again when the post cannot be saved', async () => {
+      prisma.posts.create.mockRejectedValue(new Error('database down'));
+
+      await expect(
+        service.create(AUTHOR, { course_id: 1, header: 'x' }, [
+          pngUpload(),
+          pdfUpload(),
+        ]),
+      ).rejects.toThrow('database down');
+
+      const uploadedUrls = await Promise.all(
+        storage.uploadPostFile.mock.results.map((result) => result.value),
+      );
+      expect(storage.removePostFiles).toHaveBeenCalledWith(uploadedUrls);
+    });
+
+    it('deletes the other uploads when one upload fails', async () => {
+      storage.uploadPostFile
+        .mockResolvedValueOnce(`${BUCKET_URL}ok.png`)
+        .mockRejectedValueOnce(new Error('File upload failed.'));
+
+      await expect(
+        service.create(AUTHOR, { course_id: 1, header: 'x' }, [
+          pngUpload(),
+          pdfUpload(),
+        ]),
+      ).rejects.toThrow('File upload failed.');
+
+      expect(storage.removePostFiles).toHaveBeenCalledWith([
+        `${BUCKET_URL}ok.png`,
+      ]);
+      expect(prisma.posts.create).not.toHaveBeenCalled();
     });
   });
 
@@ -337,7 +435,7 @@ describe('PostsService', () => {
       ).rejects.toThrow('Course 2 is not verified');
     });
 
-    it('removes files only from the post being edited', async () => {
+    it('removes a file from the database and then from the bucket', async () => {
       prisma.posts.findUnique.mockResolvedValue(ownedRow());
 
       await service.update(POST_ID, AUTHOR, { remove_file_ids: ['f1'] });
@@ -345,29 +443,76 @@ describe('PostsService', () => {
       expect(prisma.post_files.deleteMany).toHaveBeenCalledWith({
         where: { post_id: POST_ID, file_id: { in: ['f1'] } },
       });
+      expect(storage.removePostFiles).toHaveBeenCalledWith([PNG]);
     });
 
-    it('adds new files and keeps the existing ones', async () => {
+    it("ignores file ids that belong to another post", async () => {
       prisma.posts.findUnique.mockResolvedValue(ownedRow());
-      prisma.post_files.count.mockResolvedValue(1);
 
-      await service.update(POST_ID, AUTHOR, { add_files: [{ file_url: PNG }] });
+      await service.update(POST_ID, AUTHOR, {
+        remove_file_ids: ['someone-elses-file'],
+      });
 
       expect(prisma.post_files.deleteMany).not.toHaveBeenCalled();
+      expect(storage.removePostFiles).toHaveBeenCalledWith([]);
+    });
+
+    it('uploads new files and keeps the existing ones', async () => {
+      prisma.posts.findUnique.mockResolvedValue(ownedRow());
+
+      await service.update(POST_ID, AUTHOR, {}, [pngUpload()]);
+
+      const [path] = storage.uploadPostFile.mock.calls[0];
+      expect(path.startsWith(`${AUTHOR}/${POST_ID}/`)).toBe(true);
+      expect(prisma.post_files.deleteMany).not.toHaveBeenCalled();
       expect(prisma.post_files.createMany).toHaveBeenCalledWith({
-        data: [{ post_id: POST_ID, file_url: PNG, file_type: 'image/png' }],
+        data: [
+          {
+            post_id: POST_ID,
+            file_url: `${BUCKET_URL}${path}`,
+            file_type: 'image/png',
+          },
+        ],
       });
     });
 
-    it('refuses to go over the file limit', async () => {
-      prisma.posts.findUnique.mockResolvedValue(ownedRow());
-      prisma.post_files.count.mockResolvedValue(10);
+    it('refuses to go over the file limit, counting the files already there', async () => {
+      prisma.posts.findUnique.mockResolvedValue(
+        ownedRow({
+          post_files: Array.from({ length: 10 }, (_, index) => ({
+            file_id: `f${index}`,
+            file_url: `${BUCKET_URL}${index}.png`,
+          })),
+        }),
+      );
 
       await expect(
-        service.update(POST_ID, AUTHOR, { add_files: [{ file_url: PNG }] }),
+        service.update(POST_ID, AUTHOR, {}, [pngUpload()]),
       ).rejects.toThrow('A post can have at most 10 files');
-      expect(prisma.post_files.createMany).not.toHaveBeenCalled();
+      expect(storage.uploadPostFile).not.toHaveBeenCalled();
       expect(prisma.posts.update).not.toHaveBeenCalled();
+
+      // Removing one makes room for one
+      await service.update(POST_ID, AUTHOR, { remove_file_ids: ['f0'] }, [
+        pngUpload(),
+      ]);
+      expect(storage.uploadPostFile).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps everything as it was when saving fails', async () => {
+      prisma.posts.findUnique.mockResolvedValue(ownedRow());
+      prisma.$transaction.mockRejectedValue(new Error('database down'));
+
+      await expect(
+        service.update(POST_ID, AUTHOR, { remove_file_ids: ['f1'] }, [
+          pngUpload(),
+        ]),
+      ).rejects.toThrow('database down');
+
+      const newUrl = await storage.uploadPostFile.mock.results[0].value;
+      // The new upload is cleaned up; the file that was to be removed stays
+      expect(storage.removePostFiles).toHaveBeenCalledTimes(1);
+      expect(storage.removePostFiles).toHaveBeenCalledWith([newUrl]);
     });
   });
 
@@ -380,6 +525,8 @@ describe('PostsService', () => {
       const args = prisma.posts.update.mock.calls[0][0];
       expect(args.where).toEqual({ post_id: POST_ID });
       expect(args.data.status).toBe('deleted');
+      // The post row stays, so its files stay too
+      expect(storage.removePostFiles).not.toHaveBeenCalled();
     });
 
     it('lets the author delete a draft', async () => {
