@@ -13,7 +13,7 @@ concurrency:
 permissions:
   contents: read
 
-# throwaway values for ci only
+# throwaway values for ci only.
 env:
   DATABASE_URL: postgresql://postgres:postgres@localhost:5432/archers_test
   BETTER_AUTH_SECRET: ci-only-secret-0123456789-0123456789-abcdef
