@@ -3,9 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import type { ProfileData, Course } from "./profile-types";
-
-const API_URL =
-  process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
+import { API_URL } from "@/lib/posts-api";
 
 interface EditProfileModalProps {
 	profile: ProfileData;

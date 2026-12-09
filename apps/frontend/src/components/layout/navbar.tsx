@@ -34,6 +34,8 @@ interface NavbarProps {
 }
 import { useEffect, useState } from "react";
 
+import { API_URL } from "@/lib/posts-api";
+
 /**
  * Navbar Component
  *
@@ -86,7 +88,7 @@ export default function Navbar({
         async function fetchProfile() {
             try {
                 const response = await fetch(
-                    `${process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000"}/users/me`,
+                    `${API_URL}/users/me`,
                     {
                         method: "GET",
                         credentials: "include",

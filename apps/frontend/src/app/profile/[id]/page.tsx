@@ -45,7 +45,7 @@ import { useParams, useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 
 // Mock post data used to retrieve posts belonging to the selected user.
-import { fetchUserPosts, toPost } from "@/lib/posts-api";
+import { API_URL, fetchUserPosts, toPost } from "@/lib/posts-api";
 
 // Modal component for reporting another user's profile.
 import ReportModal from "@/components/posts/report-modal";
@@ -123,7 +123,7 @@ export default function OtherProfilePage() {
 			setError(null);
 
 			const response = await fetch(
-				`${process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000"}/users/${profileId}`,
+				`${API_URL}/users/${profileId}`,
 				{
 					credentials: "include",
 				}
@@ -227,8 +227,6 @@ export default function OtherProfilePage() {
 	// Retrieves the selected user's follow status and counts from the backend.
 	useEffect(() => {
 		async function fetchFollowInformation() {
-			const API_URL =
-				process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
 
 			try {
 				const countsResponse = await fetch(
@@ -268,9 +266,6 @@ export default function OtherProfilePage() {
 	// Follows or unfollows the selected user through the backend.
 	async function handleFollow() {
 		if (isFollowLoading) return;
-
-		const API_URL =
-			process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
 
 		try {
 			setIsFollowLoading(true);

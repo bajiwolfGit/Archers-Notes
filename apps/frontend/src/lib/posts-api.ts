@@ -9,6 +9,8 @@
  * DOM or React.
  */
 
+// Make a random comment
+
 import type { Post } from "@/components/home/post-card";
 
 const isServer = typeof window === "undefined";
@@ -17,7 +19,10 @@ export const API_URL = isServer
     ? process.env.BACKEND_INTERNAL_URL
         ? `${process.env.BACKEND_INTERNAL_URL.replace(/\/$/, "")}/api`
         : process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000/api"
-    : process.env.NEXT_PUBLIC_BACKEND_URL || "/api";
+    : window.location.hostname === "localhost"
+        ? "http://localhost:5000/api"
+        : "/api";
+
 
 /** A file stored in the post_files table. file_url is a base64 data URL. */
 export interface ApiPostFile {

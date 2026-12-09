@@ -23,8 +23,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { createPortal } from "react-dom";
-
-const API_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
+import { API_URL } from "@/lib/posts-api";
 
 type FollowTab = "following" | "followers";
 

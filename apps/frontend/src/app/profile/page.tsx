@@ -12,13 +12,13 @@ import ProfilePosts from "@/components/profile/profile-posts";
 
 import ProfileQuizzes from "@/components/profile/profile-quizzes";
 
+import { API_URL } from "@/lib/posts-api";
+
 import {
 	initialProfile,
 	type ProfileData,
 } from "@/components/profile/profile-types";
 
-const API_URL =
-  process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
 
 const collegeCodes: Record<number, string> = {
   1: "BAGCED",
