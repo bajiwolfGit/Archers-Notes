@@ -1,4 +1,3 @@
-
 /**
  * File: components/admin/admin-sidebar.tsx
  *
@@ -7,13 +6,10 @@
  * Admin Dashboard.
  *
  * Features:
- * - Displays the Post Announcements button.
- * - Organizes navigation into Overview and Communication.
+ * - "New Note" button (admins can post notes too).
  * - Highlights the currently active page.
- * - Displays the number of open reports.
- * - Links to the read-only Activity Log.
+ * - Badges: flagged notes on Notes, pending courses on Courses.
  * - Displays footer.
- * - Uses existing SVG icons and application typography.
  */
 
 "use client";
@@ -26,21 +22,6 @@ import AdminSidebarFooter from "./admin-sidebar-footer";
 
 import { useAdmin } from "@/context/admin-context";
 
-/**
- * AdminSidebarProps Interface
- *
- * Defines the callback used to open the
- * Post Announcement modal.
- */
-interface AdminSidebarProps {
-    onOpenAnnouncement: () => void;
-}
-
-/**
- * Navigation Item Interface
- *
- * Defines the information required for each sidebar link.
- */
 interface NavigationItem {
     label: string;
     href: string;
@@ -48,91 +29,40 @@ interface NavigationItem {
     badge?: number;
 }
 
-/**
- * Overview Navigation
- *
- * Contains the main administrative pages.
- *
- * SVG filenames can be adjusted to match
- * the existing assets folder.
- */
-const overviewNavigation: NavigationItem[] = [
-    {
-        label: "Dashboard",
-        href: "/admin",
-        icon: "/assets/icons/home.svg",
-    },
-    {
-        label: "Reports",
-        href: "/admin/reports",
-        icon: "/assets/icons/reports.svg",
-    },
-    {
-        label: "Users",
-        href: "/admin/users",
-        icon: "/assets/icons/users.svg",
-    },
-    {
-        label: "Notes",
-        href: "/admin/notes",
-        icon: "/assets/icons/notes.svg",
-    },
-    {
-        label: "Quizzes",
-        href: "/admin/quizzes",
-        icon: "/assets/icons/quizbits.svg",
-    },
-    {
-        label: "Courses",
-        href: "/admin/courses",
-        icon: "/assets/icons/courses.svg",
-    },
-];
-
-/**
- * Communication Navigation
- *
- * Contains announcement-related administration.
- */
-const communicationNavigation: NavigationItem[] = [
-    {
-        label: "Announcements",
-        href: "/admin/announcements",
-        icon: "/assets/icons/announcements.svg",
-    },
-    {
-        label: "Activity Log",
-        href: "/admin/activity-log",
-        icon: "/assets/icons/activity-log.svg",
-    },
-];
-
-/**
- * AdminSidebar Component
- *
- * Displays the administrative navigation panel.
- *
- * @param onOpenAnnouncement - Opens the announcement modal.
- * @returns The Admin Dashboard sidebar.
- */
-export default function AdminSidebar({
-    onOpenAnnouncement,
-}: AdminSidebarProps) {
+export default function AdminSidebar() {
     const pathname = usePathname();
+    const { stats } = useAdmin();
 
-    // Number of open reports, shown as a badge on Reports.
-    const { reports, loaded } = useAdmin();
+    const navigation: NavigationItem[] = [
+        {
+            label: "Dashboard",
+            href: "/admin",
+            icon: "/assets/icons/home.svg",
+        },
+        {
+            label: "Notes",
+            href: "/admin/notes",
+            icon: "/assets/icons/notes.svg",
+            badge: stats?.flaggedNotes,
+        },
+        {
+            label: "Courses",
+            href: "/admin/courses",
+            icon: "/assets/icons/courses.svg",
+            badge: stats?.pendingCourses,
+        },
+        {
+            label: "History",
+            href: "/admin/history",
+            icon: "/assets/icons/calendar.svg",
+        },
+        {
+            label: "Quizzes",
+            href: "/admin/quizzes",
+            icon: "/assets/icons/quizbits.svg",
+        },
+    ];
 
-    const openReports = reports.filter(
-        (report) => report.status === "Open"
-    ).length;
-
-    /**
-     * isActive
-     *
-     * Determines whether a navigation link corresponds
-     * to the currently displayed admin page.
-     */
     function isActive(href: string) {
         if (href === "/admin") {
             return pathname === "/admin";
@@ -141,70 +71,12 @@ export default function AdminSidebar({
         return pathname.startsWith(href);
     }
 
-    /**
-     * renderNavigation
-     *
-     * Generates navigation links using the same styling
-     * for both Overview and Communication sections.
-     */
-    function renderNavigation(items: NavigationItem[]) {
-        return items.map((item) => {
-            const active = isActive(item.href);
-
-            const badge =
-                item.href === "/admin/reports" && loaded
-                    ? openReports
-                    : item.badge;
-
-            return (
-                <Link
-                    key={item.href}
-                    href={item.href}
-                    aria-current={active ? "page" : undefined}
-                    className={`flex w-full items-center gap-3 rounded-md px-4 py-3 text-sm font-semibold transition-colors ${
-                        active
-                            ? "bg-[#E8F7EF] text-[#00A651]"
-                            : "text-[#303a36] hover:bg-gray-100"
-                    }`}
-                >
-                    {/* Navigation Icon */}
-                    <Image
-                        src={item.icon}
-                        alt=""
-                        width={20}
-                        height={20}
-                        className="h-5 w-5 shrink-0 object-contain"
-                    />
-
-                    {/* Navigation Label */}
-                    <span className="flex-1">
-                        {item.label}
-                    </span>
-
-                    {/* Report Count Badge */}
-                    {badge !== undefined &&
-                        badge > 0 && (
-                            <span className="flex min-w-6 items-center justify-center rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-500">
-                                {badge}
-                            </span>
-                        )}
-                </Link>
-            );
-        });
-    }
-
     return (
-        /*
-         * Admin Sidebar Container:
-         * Uses a width of 260px to provide enough space
-         * for navigation labels and action buttons.
-         */
         <aside className="flex min-h-[calc(100vh-73px)] w-65 flex-col border-r border-gray-200 bg-white px-4 py-6">
 
-            {/* Post Announcements Button */}
-            <button
-                type="button"
-                onClick={onOpenAnnouncement}
+            {/* New Note Button */}
+            <Link
+                href="/admin/notes/new"
                 className="flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-md bg-[#00A651] px-3 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#008F45]"
             >
                 <Image
@@ -215,49 +87,52 @@ export default function AdminSidebar({
                     className="h-5 w-5 shrink-0 object-contain"
                 />
 
-                <span>Post Announcements</span>
-            </button>
+                <span>New Note</span>
+            </Link>
 
-            {/* Header Divider */}
             <hr className="mt-6 mb-5 w-full border-0 border-t border-gray-200" />
 
-            {/* Overview Section */}
             <div>
-                {/* Section Label */}
                 <p className="mb-3 px-3 text-[11px] font-semibold tracking-wider text-gray-400">
                     OVERVIEW
                 </p>
 
-                {/* Overview Navigation */}
-                <nav
-                    aria-label="Admin overview navigation"
-                    className="space-y-1"
-                >
-                    {renderNavigation(overviewNavigation)}
+                <nav aria-label="Admin navigation" className="space-y-1">
+                    {navigation.map((item) => {
+                        const active = isActive(item.href);
+
+                        return (
+                            <Link
+                                key={item.href}
+                                href={item.href}
+                                aria-current={active ? "page" : undefined}
+                                className={`flex w-full items-center gap-3 rounded-md px-4 py-3 text-sm font-semibold transition-colors ${
+                                    active
+                                        ? "bg-[#E8F7EF] text-[#00A651]"
+                                        : "text-[#303a36] hover:bg-gray-100"
+                                }`}
+                            >
+                                <Image
+                                    src={item.icon}
+                                    alt=""
+                                    width={20}
+                                    height={20}
+                                    className="h-5 w-5 shrink-0 object-contain"
+                                />
+
+                                <span className="flex-1">{item.label}</span>
+
+                                {item.badge !== undefined && item.badge > 0 && (
+                                    <span className="flex min-w-6 items-center justify-center rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-500">
+                                        {item.badge}
+                                    </span>
+                                )}
+                            </Link>
+                        );
+                    })}
                 </nav>
             </div>
 
-            {/* Communication Section */}
-            <div className="mt-7">
-
-                {/* Section Divider */}
-                <hr className="mb-6 border-gray-200" />
-
-                {/* Section Label */}
-                <p className="mb-3 px-3 text-[11px] font-semibold tracking-wider text-gray-400">
-                    COMMUNICATION
-                </p>
-
-                {/* Communication Navigation */}
-                <nav
-                    aria-label="Admin communication navigation"
-                    className="space-y-1"
-                >
-                    {renderNavigation(communicationNavigation)}
-                </nav>
-            </div>
-
-            {/* Admin Sidebar Footer */}
             <AdminSidebarFooter />
         </aside>
     );

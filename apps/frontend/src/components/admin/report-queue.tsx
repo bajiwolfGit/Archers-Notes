@@ -1,80 +1,54 @@
-
 /**
  * File: components/admin/report-queue.tsx
  *
  * Description:
- * Displays recent reports submitted by users.
- *
- * Features:
- * - Displays the report reason and related note.
- * - Shows report submission information.
- * - Provides navigation to the reports page.
- *
- * Currently uses mock data.
+ * Dashboard side panel: courses waiting to be verified.
  */
+
+"use client";
 
 import Link from "next/link";
 
-/**
- * Mock Reports
- *
- * Temporary reports displayed in the Admin Dashboard.
- */
-const reports = [
-    {
-        id: 1,
-        reason: "Spam",
-        title: "Midterms Reviewer",
-        description: "Reported by 2 users · 2h ago",
-    },
-    {
-        id: 2,
-        reason: "Inappropriate comment",
-        title: "Midterms Reviewer",
-        description: "On Midterms Reviewer · 2h ago",
-    },
-    {
-        id: 3,
-        reason: "Copyright",
-        title: "Midterms Reviewer",
-        description: "On Midterms Reviewer · 2h ago",
-    },
-];
+import { useAdmin } from "@/context/admin-context";
 
 export default function ReportQueue() {
+    const { courses, loaded } = useAdmin();
+
+    const pending = courses.filter((course) => course.status === "Pending");
+
     return (
         <aside className="rounded-[10px] border border-gray-200 bg-white p-4">
 
-            {/* Report Queue Header */}
             <div className="mb-4 flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-[#303a36]">
-                    Report Queue
+                    Courses to Verify
                 </h2>
 
                 <Link
-                    href="/admin/reports"
+                    href="/admin/courses?tab=pending"
                     className="text-xs font-semibold text-green-600 hover:underline"
                 >
                     View All
                 </Link>
             </div>
 
-            {/* Recent Reports */}
             <div className="space-y-3">
-                {reports.map((report) => (
+                {loaded && pending.length === 0 && (
+                    <p className="text-xs text-gray-400">Nothing to verify.</p>
+                )}
+
+                {pending.slice(0, 6).map((course) => (
                     <Link
-                        key={report.id}
-                        href="/admin/reports"
+                        key={course.id}
+                        href="/admin/courses?tab=pending"
                         className="block rounded-[10px] border border-gray-200 p-3 transition-colors hover:bg-gray-50"
                     >
-                        {/* Report Reason */}
                         <p className="text-xs font-medium text-[#303a36]">
-                            {report.reason} · {report.title}
+                            {course.code} · {course.college}
                         </p>
-
-                        {/* Report Information */}
-                        <p className="mt-1 text-[11px] text-gray-400">
-                            {report.description}
+                        <p className="mt-1 line-clamp-2 text-[11px] text-gray-400">
+                            {course.name}
+                            {course.createdBy && ` · added by ${course.createdBy}`}
                         </p>
                     </Link>
                 ))}

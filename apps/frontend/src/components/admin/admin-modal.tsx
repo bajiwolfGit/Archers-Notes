@@ -11,6 +11,8 @@ interface AdminModalProps {
 	onClose: () => void;
 	footer?: ReactNode;
 	success?: { title: string; message: string } | null;
+	/** Shown above the footer, e.g. when a request failed. */
+	error?: string | null;
 	maxWidth?: string;
 	children: ReactNode;
 }
@@ -22,6 +24,7 @@ export default function AdminModal({
 	onClose,
 	footer,
 	success,
+	error,
 	maxWidth = "max-w-[560px]",
 	children,
 }: AdminModalProps) {
@@ -115,6 +118,12 @@ export default function AdminModal({
 						</div>
 
 						{children}
+
+						{error && (
+							<p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-600">
+								{error}
+							</p>
+						)}
 
 						{footer && (
 							<div className="flex justify-end gap-3 pt-2">{footer}</div>

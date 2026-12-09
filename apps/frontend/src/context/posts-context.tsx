@@ -17,6 +17,7 @@ import {
     deletePost as deletePostRequest,
     fetchCourses,
     fetchMyPosts,
+    fetchPost,
     fetchPosts,
     isImageFile,
     toDraft,
@@ -27,6 +28,7 @@ import {
     type Draft,
     type NewPostFile,
 } from "@/lib/posts-api";
+import { fetchAdminNote } from "@/lib/admin-api";
 
 // Draft Interface
 export type { Draft };
@@ -78,6 +80,19 @@ interface SaveInput {
     attachments: File[];
     // Left out when editing a post, so its status stays as it is
     status?: "draft" | "published";
+}
+
+const UUID_PATTERN =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Loads one post for editing: the public endpoint first, then the admin one
+// (which also returns hidden notes). Throws when neither can load it.
+async function loadPostForEdit(postId: string): Promise<ApiPost> {
+    try {
+        return await fetchPost(postId);
+    } catch {
+        return (await fetchAdminNote(postId)).post;
+    }
 }
 
 // Read a picked file as a base64 data URL, the form the backend stores
@@ -225,12 +240,18 @@ export function PostsProvider({
             }))
         );
 
-        const existing =
+        let existing =
             input.id === undefined
                 ? undefined
                 : [...myPosts, ...feedPosts].find(
                       (post) => post.post_id === String(input.id)
                   );
+
+        // A saved post that is not in the loaded lists (an older note, or
+        // one an admin is editing) must be updated, never re-created.
+        if (!existing && input.id !== undefined && UUID_PATTERN.test(String(input.id))) {
+            existing = await loadPostForEdit(String(input.id));
+        }
 
         if (!existing) {
             await createPostRequest({
