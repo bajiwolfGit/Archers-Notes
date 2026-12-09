@@ -138,7 +138,7 @@ jobs:
       - name: Seed test users
         run: |
           for user in student1 student2 admin; do
-            curl --fail-with-body -sS -X POST "$BACKEND_URL/api/auth/sign-up/email" \
+            curl --fail-with-body -sS -X POST "$BACKEND_URL/auth/sign-up/email" \
               -H "Content-Type: application/json" \
               -H "Origin: $FRONTEND_URL" \
               -d "{\"name\":\"CI $user\",\"email\":\"$user@dlsu.edu.ph\",\"password\":\"$TEST_PASSWORD\"}"
