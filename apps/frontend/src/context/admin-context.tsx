@@ -3,8 +3,12 @@
 /**
  * File: context/admin-context.tsx
  *
- * Shared data for the admin pages, loaded from the backend: the signed-in
- * admin, dashboard stats, colleges and courses.
+ * Shared data for the admin pages.
+ *
+ * - Users, reports and the activity log are mock data kept in localStorage
+ *   (used by the Users, Reports and Activity Log pages).
+ * - Access, stats, colleges and courses come from the backend (used by the
+ *   Dashboard, Notes, Courses and History pages).
  */
 
 import {
@@ -17,48 +21,94 @@ import {
 } from "react";
 
 import {
+	CURRENT_ADMIN,
+	createMockActivityLog,
+	createMockReports,
+	createMockUsers,
+	type ActivityLogEntry,
+	type AdminCollege,
+	type AdminCourse,
+	type AdminReport,
+	type AdminStats,
+	type AdminUser,
+} from "@/data/admin";
+
+import {
 	fetchAdminColleges,
 	fetchAdminCourses,
 	fetchAdminMe,
 	fetchAdminStats,
 } from "@/lib/admin-api";
 
-import type { AdminCollege, AdminCourse, AdminStats } from "@/data/admin";
+const USERS_STORAGE_KEY = "archers-notes-admin-users";
+const REPORTS_STORAGE_KEY = "archers-notes-admin-reports";
+const ACTIVITY_STORAGE_KEY = "archers-notes-admin-activity";
 
 type AccessState = "checking" | "allowed" | "denied";
 
 interface AdminContextType {
-	/** Whether the signed-in user may use the admin pages. */
-	access: AccessState;
-	/** True once the first load finished. */
 	loaded: boolean;
-	/** Message of the last failed load, if any. */
-	loadError: string | null;
-	me: { id: string; name: string } | null;
 	now: number;
 
+	// Mock data (Users, Reports, Activity Log pages)
+	users: AdminUser[];
+	reports: AdminReport[];
+	activityLog: ActivityLogEntry[];
+	getUser: (id: number) => AdminUser | undefined;
+	addUser: (user: Omit<AdminUser, "id">) => AdminUser;
+	updateUser: (id: number, updates: Partial<AdminUser>) => void;
+	deleteUser: (id: number) => void;
+	updateReports: (ids: number[], updates: Partial<AdminReport>) => void;
+	logAction: (action: string, target: string, reason?: string) => void;
+
+	// Backend data (Dashboard, Notes, Courses, History pages)
+	/** Whether the signed-in user may use the admin pages. */
+	access: AccessState;
+	/** Message of the last failed backend load, if any. */
+	loadError: string | null;
+	me: { id: string; name: string } | null;
 	stats: AdminStats | null;
 	colleges: AdminCollege[];
 	courses: AdminCourse[];
-
 	refreshStats: () => Promise<void>;
 	refreshCourses: () => Promise<void>;
 	setCourses: (courses: AdminCourse[]) => void;
-
-	// Kept for the quiz pages, which are not connected to a backend yet.
-	users: { id: string; name: string }[];
-	logAction: (action: string, target: string, reason?: string) => void;
 }
 
 const AdminContext = createContext<AdminContextType | undefined>(undefined);
 
+function readStorage<T>(key: string): T | null {
+	try {
+		const stored = localStorage.getItem(key);
+
+		return stored ? (JSON.parse(stored) as T) : null;
+	} catch (error) {
+		console.error(`Failed to load ${key}:`, error);
+		return null;
+	}
+}
+
+function writeStorage<T>(key: string, value: T) {
+	try {
+		localStorage.setItem(key, JSON.stringify(value));
+	} catch (error) {
+		console.error(`Failed to save ${key}:`, error);
+	}
+}
+
 export function AdminProvider({ children }: { children: ReactNode }) {
-	const [access, setAccess] = useState<AccessState>("checking");
 	const [loaded, setLoaded] = useState(false);
-	const [loadError, setLoadError] = useState<string | null>(null);
-	const [me, setMe] = useState<{ id: string; name: string } | null>(null);
 	const [now, setNow] = useState(0);
 
+	// Mock data
+	const [users, setUsers] = useState<AdminUser[]>([]);
+	const [reports, setReports] = useState<AdminReport[]>([]);
+	const [activityLog, setActivityLog] = useState<ActivityLogEntry[]>([]);
+
+	// Backend data
+	const [access, setAccess] = useState<AccessState>("checking");
+	const [loadError, setLoadError] = useState<string | null>(null);
+	const [me, setMe] = useState<{ id: string; name: string } | null>(null);
 	const [stats, setStats] = useState<AdminStats | null>(null);
 	const [colleges, setColleges] = useState<AdminCollege[]>([]);
 	const [courses, setCoursesState] = useState<AdminCourse[]>([]);
@@ -76,8 +126,24 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 		let cancelled = false;
 
 		async function load() {
-			setNow(Date.now());
+			const current = Date.now();
 
+			setNow(current);
+
+			// Mock data, as before
+			setUsers(
+				readStorage<AdminUser[]>(USERS_STORAGE_KEY) ?? createMockUsers(current)
+			);
+			setReports(
+				readStorage<AdminReport[]>(REPORTS_STORAGE_KEY) ??
+					createMockReports(current)
+			);
+			setActivityLog(
+				readStorage<ActivityLogEntry[]>(ACTIVITY_STORAGE_KEY) ??
+					createMockActivityLog(current)
+			);
+
+			// Backend: admin check first, then the data
 			try {
 				const admin = await fetchAdminMe();
 				if (cancelled) return;
@@ -120,6 +186,73 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 		};
 	}, [refreshStats, refreshCourses]);
 
+	useEffect(() => {
+		if (loaded) writeStorage(USERS_STORAGE_KEY, users);
+	}, [users, loaded]);
+
+	useEffect(() => {
+		if (loaded) writeStorage(REPORTS_STORAGE_KEY, reports);
+	}, [reports, loaded]);
+
+	useEffect(() => {
+		if (loaded) writeStorage(ACTIVITY_STORAGE_KEY, activityLog);
+	}, [activityLog, loaded]);
+
+	// ---------- Mock data actions ----------
+
+	function getUser(id: number) {
+		return users.find((user) => user.id === id);
+	}
+
+	function addUser(user: Omit<AdminUser, "id">): AdminUser {
+		const created: AdminUser = {
+			...user,
+			id: Math.max(0, ...users.map((item) => item.id)) + 1,
+		};
+
+		setUsers((previous) => [created, ...previous]);
+
+		return created;
+	}
+
+	function updateUser(id: number, updates: Partial<AdminUser>) {
+		setUsers((previous) =>
+			previous.map((user) => (user.id === id ? { ...user, ...updates } : user))
+		);
+	}
+
+	function deleteUser(id: number) {
+		setUsers((previous) => previous.filter((user) => user.id !== id));
+	}
+
+	function updateReports(ids: number[], updates: Partial<AdminReport>) {
+		setReports((previous) =>
+			previous.map((report) =>
+				ids.includes(report.id) ? { ...report, ...updates } : report
+			)
+		);
+	}
+
+	function logAction(action: string, target: string, reason = "") {
+		const timestamp = Date.now();
+
+		setActivityLog((previous) => [
+			{
+				id: timestamp + Math.random(),
+				createdAt: new Date(timestamp).toISOString(),
+				admin: me?.name ?? CURRENT_ADMIN,
+				action,
+				target,
+				reason,
+			},
+			...previous,
+		]);
+
+		setNow(timestamp);
+	}
+
+	// ---------- Backend actions ----------
+
 	// Stats include the pending course count, so keep them in step.
 	const setCourses = useCallback(
 		(next: AdminCourse[]) => {
@@ -131,26 +264,29 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 		[refreshStats]
 	);
 
-	const logAction = useCallback(() => {
-		// Quizzes have no backend yet, so their actions are not recorded.
-	}, []);
-
 	return (
 		<AdminContext.Provider
 			value={{
-				access,
 				loaded,
+				now,
+				users,
+				reports,
+				activityLog,
+				getUser,
+				addUser,
+				updateUser,
+				deleteUser,
+				updateReports,
+				logAction,
+				access,
 				loadError,
 				me,
-				now,
 				stats,
 				colleges,
 				courses,
 				refreshStats,
 				refreshCourses,
 				setCourses,
-				users: [],
-				logAction,
 			}}
 		>
 			{children}

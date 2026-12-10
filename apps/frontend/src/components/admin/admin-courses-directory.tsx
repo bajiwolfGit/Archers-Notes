@@ -347,12 +347,12 @@ export default function AdminCoursesDirectory() {
             <div className="w-full overflow-x-auto">
                 <table className="w-full min-w-[850px] table-fixed border-collapse text-left text-xs">
                     <colgroup>
-                        <col className="w-[4%]" />   {/* Checkbox */}
-                        <col className="w-[13%]" />  {/* Code */}
-                        <col className="w-[35%]" />  {/* Name */}
-                        <col className="w-[10%]" />  {/* College */}
-                        <col className="w-[12%]" />  {/* Status */}
-                        <col className="w-[26%]" />  {/* Actions */}
+                        <col className="w-[4%]" /* Checkbox */ />
+                        <col className="w-[13%]" /* Code */ />
+                        <col className="w-[35%]" /* Name */ />
+                        <col className="w-[10%]" /* College */ />
+                        <col className="w-[12%]" /* Status */ />
+                        <col className="w-[26%]" /* Actions */ />
                     </colgroup>
                     <thead>
                         <tr className="border-b border-gray-200 font-medium">
