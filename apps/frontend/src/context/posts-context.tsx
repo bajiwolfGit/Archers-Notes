@@ -95,23 +95,6 @@ async function loadPostForEdit(postId: string): Promise<ApiPost> {
     }
 }
 
-// Read a picked file as a base64 data URL, the form the backend stores
-function readFileAsDataUrl(file: File): Promise<string> {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-
-        reader.onload = () => {
-            if (typeof reader.result === "string") {
-                resolve(reader.result);
-            } else {
-                reject(new Error(`Failed to read ${file.name}.`));
-            }
-        };
-
-        reader.onerror = () =>
-            reject(new Error(`Failed to read ${file.name}.`));
-
-        reader.readAsDataURL(file);
 // File extensions for images pasted into the editor
 const IMAGE_EXTENSIONS: Record<string, string> = {
     "image/jpeg": "jpg",
@@ -261,14 +244,7 @@ export function PostsProvider({
             throw new Error("Please select a course.");
         }
 
-        const attachmentFiles: NewPostFile[] = await Promise.all(
-            input.attachments.map(async (file) => ({
-                file_url: await readFileAsDataUrl(file),
-            }))
-        );
-
         let existing =
-        const existing =
             input.id === undefined
                 ? undefined
                 : [...myPosts, ...feedPosts].find(
@@ -280,6 +256,7 @@ export function PostsProvider({
         if (!existing && input.id !== undefined && UUID_PATTERN.test(String(input.id))) {
             existing = await loadPostForEdit(String(input.id));
         }
+
         const storedImages = existing?.files.filter(isImageFile) ?? [];
         const storedUrls = storedImages.map((file) => file.file_url);
 
