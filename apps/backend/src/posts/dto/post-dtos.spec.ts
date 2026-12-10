@@ -1,7 +1,6 @@
 import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { MAX_FILE_URL_LENGTH } from '../posts.constants.js';
 import { CreatePostDto } from './create-post.dto.js';
 import { UpdatePostDto } from './update-post.dto.js';
 
@@ -15,6 +14,8 @@ async function check<T extends object>(
   return { instance, invalid: errors.map((error) => error.property) };
 }
 
+const FILE_ID = '33333333-3333-4333-8333-333333333333';
+
 describe('CreatePostDto', () => {
   it('accepts a full post and trims the title', async () => {
     const { instance, invalid } = await check(CreatePostDto, {
@@ -22,7 +23,6 @@ describe('CreatePostDto', () => {
       course_id: 1,
       body: '<p>Notes</p>',
       status: 'published',
-      files: [{ file_url: 'data:image/png;base64,iVBORw0KGgo=' }],
     });
 
     expect(invalid).toEqual([]);
@@ -35,11 +35,20 @@ describe('CreatePostDto', () => {
     expect(invalid).toEqual([]);
   });
 
+  it('reads course_id sent as form text', async () => {
+    const { instance, invalid } = await check(CreatePostDto, {
+      course_id: '7',
+    });
+
+    expect(invalid).toEqual([]);
+    expect(instance.course_id).toBe(7);
+  });
+
   it('requires a whole-number course_id', async () => {
-    expect((await check(CreatePostDto, {})).invalid).toEqual(['course_id']);
-    expect((await check(CreatePostDto, { course_id: '1' })).invalid).toEqual([
-      'course_id',
-    ]);
+    for (const course_id of [undefined, 'abc', '1.5', 0]) {
+      const { invalid } = await check(CreatePostDto, { course_id });
+      expect(invalid).toEqual(['course_id']);
+    }
   });
 
   it('rejects a title longer than the column allows', async () => {
@@ -58,39 +67,14 @@ describe('CreatePostDto', () => {
     }
   });
 
-  it('rejects files that are not base64 data URLs', async () => {
-    for (const file_url of [
-      'https://example.com/notes.pdf',
-      'javascript:alert(1)',
-      'data:text/html,<script>alert(1)</script>',
-    ]) {
-      const { invalid } = await check(CreatePostDto, {
-        course_id: 1,
-        files: [{ file_url }],
-      });
-      expect(invalid).toEqual(['files']);
-    }
-  });
-
-  it('rejects a file over the size limit and more than ten files', async () => {
-    const tooBig = await check(CreatePostDto, {
+  it('drops a "files" text field: files only come in as real uploads', async () => {
+    const { instance, invalid } = await check(CreatePostDto, {
       course_id: 1,
-      files: [
-        {
-          file_url:
-            'data:image/png;base64,' + 'A'.repeat(MAX_FILE_URL_LENGTH),
-        },
-      ],
+      files: [{ file_url: 'data:image/png;base64,iVBORw0KGgo=' }],
     });
-    expect(tooBig.invalid).toEqual(['files']);
 
-    const tooMany = await check(CreatePostDto, {
-      course_id: 1,
-      files: Array.from({ length: 11 }, () => ({
-        file_url: 'data:image/png;base64,iVBORw0KGgo=',
-      })),
-    });
-    expect(tooMany.invalid).toEqual(['files']);
+    expect(invalid).toEqual([]);
+    expect(instance).not.toHaveProperty('files');
   });
 });
 
@@ -102,14 +86,30 @@ describe('UpdatePostDto', () => {
     ).toEqual([]);
   });
 
-  it('requires file ids to remove to be UUIDs', async () => {
-    const ok = await check(UpdatePostDto, {
-      remove_file_ids: ['33333333-3333-4333-8333-333333333333'],
+  it('reads course_id sent as form text', async () => {
+    const { instance, invalid } = await check(UpdatePostDto, {
+      course_id: '2',
     });
+
+    expect(invalid).toEqual([]);
+    expect(instance.course_id).toBe(2);
+  });
+
+  it('requires file ids to remove to be UUIDs', async () => {
+    const ok = await check(UpdatePostDto, { remove_file_ids: [FILE_ID] });
     expect(ok.invalid).toEqual([]);
 
     const bad = await check(UpdatePostDto, { remove_file_ids: ['f1'] });
     expect(bad.invalid).toEqual(['remove_file_ids']);
+  });
+
+  it('accepts a single file id sent as one form field', async () => {
+    const { instance, invalid } = await check(UpdatePostDto, {
+      remove_file_ids: FILE_ID,
+    });
+
+    expect(invalid).toEqual([]);
+    expect(instance.remove_file_ids).toEqual([FILE_ID]);
   });
 
   it('drops fields the client is not allowed to set', async () => {

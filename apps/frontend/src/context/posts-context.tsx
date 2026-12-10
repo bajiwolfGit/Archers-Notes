@@ -26,7 +26,6 @@ import {
     type ApiCourse,
     type ApiPost,
     type Draft,
-    type NewPostFile,
 } from "@/lib/posts-api";
 import { fetchAdminNote } from "@/lib/admin-api";
 
@@ -74,7 +73,8 @@ interface SaveInput {
     title: string;
     course: string;
     content: string;
-    // Images the post should end up with
+    // Images the post should end up with: URLs of images it already has,
+    // and data URLs of images newly added in the editor
     images: string[];
     // Documents picked with the editor's "Attach file" button
     attachments: File[];
@@ -112,21 +112,48 @@ function readFileAsDataUrl(file: File): Promise<string> {
             reject(new Error(`Failed to read ${file.name}.`));
 
         reader.readAsDataURL(file);
+// File extensions for images pasted into the editor
+const IMAGE_EXTENSIONS: Record<string, string> = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+    "image/gif": "gif",
+};
+
+// The editor embeds new images as data URLs; this turns one back into a
+// file so it can be uploaded to the bucket
+function dataUrlToFile(dataUrl: string, index: number): File {
+    const comma = dataUrl.indexOf(",");
+    // Everything between "data:" and the comma, e.g. "image/png;base64"
+    const [mimeType, ...parameters] = dataUrl.slice(5, comma).split(";");
+    const content = dataUrl.slice(comma + 1);
+
+    const bytes = parameters.includes("base64")
+        ? Uint8Array.from(atob(content), (char) => char.charCodeAt(0))
+        : new TextEncoder().encode(decodeURIComponent(content));
+
+    const extension = IMAGE_EXTENSIONS[mimeType] ?? "bin";
+
+    return new File([bytes], `image-${index + 1}.${extension}`, {
+        type: mimeType,
     });
 }
 
-// Separate the uploaded images from a draft's HTML
-function splitDraftContent(content: string) {
+// Take the post's images out of its HTML. These are new images (data URLs)
+// and images it already has: a draft reopens in the editor with its stored
+// images placed back inside the text.
+function splitImages(content: string, storedUrls: string[]) {
     const container = document.createElement("div");
     container.innerHTML = content;
 
-    const imageElements = Array.from(
-        container.querySelectorAll('img[src^="data:"]')
+    const imageElements = Array.from(container.querySelectorAll("img")).filter(
+        (image) => {
+            const src = image.getAttribute("src") ?? "";
+            return src.startsWith("data:") || storedUrls.includes(src);
+        }
     );
 
-    const images = imageElements
-        .map((image) => image.getAttribute("src"))
-        .filter((src): src is string => src !== null);
+    const images = imageElements.map((image) => image.getAttribute("src")!);
 
     imageElements.forEach((image) => image.remove());
 
@@ -241,6 +268,7 @@ export function PostsProvider({
         );
 
         let existing =
+        const existing =
             input.id === undefined
                 ? undefined
                 : [...myPosts, ...feedPosts].find(
@@ -252,36 +280,44 @@ export function PostsProvider({
         if (!existing && input.id !== undefined && UUID_PATTERN.test(String(input.id))) {
             existing = await loadPostForEdit(String(input.id));
         }
+        const storedImages = existing?.files.filter(isImageFile) ?? [];
+        const storedUrls = storedImages.map((file) => file.file_url);
+
+        // Images still inside the HTML (a draft's) count as images too
+        const { body, images: embeddedImages } = splitImages(
+            input.content,
+            storedUrls
+        );
+        const images = [...new Set([...input.images, ...embeddedImages])];
+
+        // New images and attached documents are uploaded as files; images
+        // the post already has stay where they are in the bucket
+        const files = [
+            ...images
+                .filter((image) => image.startsWith("data:"))
+                .map(dataUrlToFile),
+            ...input.attachments,
+        ];
 
         if (!existing) {
             await createPostRequest({
                 header: input.title,
                 course_id: courseId,
-                body: input.content,
+                body,
                 status: input.status ?? "published",
-                files: [
-                    ...input.images.map((image) => ({ file_url: image })),
-                    ...attachmentFiles,
-                ],
+                files,
             });
         } else {
-            // Only send the images that changed; documents are left alone
-            const storedImages = existing.files.filter(isImageFile);
-            const storedUrls = storedImages.map((file) => file.file_url);
-
             await updatePostRequest(existing.post_id, {
                 header: input.title,
                 course_id: courseId,
-                body: input.content,
+                body,
                 status: input.status,
-                add_files: [
-                    ...input.images
-                        .filter((image) => !storedUrls.includes(image))
-                        .map((image) => ({ file_url: image })),
-                    ...attachmentFiles,
-                ],
+                files,
+                // Stored images that were taken out in the editor; documents
+                // are left alone
                 remove_file_ids: storedImages
-                    .filter((file) => !input.images.includes(file.file_url))
+                    .filter((file) => !images.includes(file.file_url))
                     .map((file) => file.file_id),
             });
         }
@@ -343,16 +379,15 @@ export function PostsProvider({
         setEditingPost(null);
     }
 
-    // Add or update a draft
+    // Add or update a draft. Its images are still inside its HTML; save()
+    // takes them out.
     async function addDraft(draft: Draft, attachments: File[] = []) {
-        const { body, images } = splitDraftContent(draft.content);
-
         await save({
             id: draft.id,
             title: draft.title,
             course: draft.course,
-            content: body,
-            images,
+            content: draft.content,
+            images: [],
             attachments,
             status: "draft",
         });
