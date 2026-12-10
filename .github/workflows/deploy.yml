@@ -1,0 +1,77 @@
+# Continuous delivery: Development -> main -> Vercel production.
+#
+# When "Quality and E2E" passes on a push to Development:
+#   1. main is fast-forwarded to that exact commit (never forced: if main has
+#      commits Development doesn't, this stops and someone fixes it by hand)
+#   2. that commit is deployed to Vercel production
+#
+# Feature branches are tested but never promoted; they reach Development
+# through pull requests as usual.
+#
+# Vercel's own Git deploys for main are off (vercel.json:
+# "git.deploymentEnabled.main": false), so production only changes here.
+#
+# Setup (see the CD setup handoff notes):
+#   Repository secrets VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID.
+#   This file must be on the default branch (main) to run, because
+#   workflow_run triggers always use the default branch's copy.
+
+name: Promote and Deploy
+
+on:
+  workflow_run:
+    workflows: ["Quality and E2E"]
+    types: [completed]
+    branches: [Development]
+
+concurrency:
+  group: promote-and-deploy
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Fast-forward main to the tested Development commit
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push the tested commit to main
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          git fetch origin main
+          if ! git merge-base --is-ancestor origin/main "$SHA"; then
+            echo "::error::main has commits that Development does not. Merge main into Development first."
+            exit 1
+          fi
+          git push origin "$SHA:refs/heads/main"
+
+  deploy:
+    name: Deploy main to Vercel production
+    needs: promote
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - run: npm install -g vercel@latest
+
+      # Builds on Vercel, the same way a Git-triggered deploy does
+      - name: Deploy to production
+        run: vercel deploy --prod --yes --token=${{ secrets.VERCEL_TOKEN }}

@@ -1,10 +1,11 @@
 name: CI
 
+# Same triggers as "Quality and E2E": everything except main.
 on:
   push:
-    branches: [Development, main]
+    branches-ignore: [main]
   pull_request:
-    branches: [Development, main]
+    branches: [Development]
 
 jobs:
   test:
