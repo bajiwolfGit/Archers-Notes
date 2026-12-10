@@ -18,7 +18,7 @@ import type {
 } from "@/data/admin";
 
 const json = (body: unknown): RequestInit => ({ body: JSON.stringify(body) });
-
+ 
 // ---------- Overview ----------
 
 /** The signed-in admin. Fails with 403 for non-admins. */
