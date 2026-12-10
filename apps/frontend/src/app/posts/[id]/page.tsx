@@ -18,6 +18,9 @@
 // Next.js utility for displaying the 404 page when a requested post does not exist.
 import { notFound } from "next/navigation";
 
+// Incoming request cookies, forwarded so the post loads as the logged-in user.
+import { cookies } from "next/headers";
+
 // Shared application layout containing the navigation bar and sidebar.
 import MainLayout from "@/components/layout/main-layout";
 
@@ -74,7 +77,11 @@ export default async function PostPage({
 	let post: Post | undefined;
 
 	try {
-		post = toPost(await fetchPost(id));
+		// The server has no browser to attach the login cookie, so the visitor's
+		// cookies are passed along. The backend then knows who is asking
+		// (needed for liked_by_me and for opening one's own drafts).
+		const cookieHeader = (await cookies()).toString();
+		post = toPost(await fetchPost(id, cookieHeader));
 	} catch {
 		post = undefined;
 	}

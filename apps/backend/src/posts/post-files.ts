@@ -16,6 +16,34 @@ export interface CheckedPostFile {
   contentType: string;
   extension: string;
   fileType: string;
+  // Safe version of the original file name, ending in the file's real
+  // extension. It is kept in the bucket path so downloads get a readable name.
+  fileName: string;
+}
+
+const MAX_NAME_LENGTH = 100;
+
+// Turns the uploaded file's name into one that is safe to use in a bucket
+// path: letters, digits, spaces, dots, dashes, underscores and brackets only,
+// at most 100 characters, ending in the given extension.
+export function safeFileName(originalName: string, extension: string): string {
+  // multer reads file names as Latin-1, so UTF-8 names (accents, emoji, ...)
+  // arrive garbled. Read them back as UTF-8 when that is what they were.
+  const utf8 = Buffer.from(originalName, 'latin1').toString('utf8');
+  const name = utf8.includes('�') ? originalName : utf8;
+
+  const base = name
+    .replace(/\.[^.]*$/, '') // drop the given extension; the real one is added
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '') // "é" becomes "e"
+    .replace(/[^A-Za-z0-9 ._()-]+/g, '_')
+    .replace(/\s+/g, ' ')
+    .replace(/_+/g, '_')
+    .replace(/^[\s._-]+|[\s._-]+$/g, '')
+    .slice(0, MAX_NAME_LENGTH)
+    .trim();
+
+  return `${base || 'file'}.${extension}`;
 }
 
 interface AllowedType {
@@ -116,6 +144,7 @@ export function checkPostFiles(files: UploadedPostFile[]): CheckedPostFile[] {
       contentType: file.mimetype,
       extension: type.extension,
       fileType: type.fileType,
+      fileName: safeFileName(file.originalname, type.extension),
     };
   });
 }

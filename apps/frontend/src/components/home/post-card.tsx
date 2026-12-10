@@ -35,6 +35,9 @@ import { usePosts } from "@/context/posts-context";
 // Saved notes context
 import { useSavedNotes } from "@/context/saved-notes-context";
 
+// Like state for the heart button, saved to the backend.
+import { usePostLike } from "@/lib/use-post-like";
+
 // Modal for browsing attached images at a larger size.
 import ImagePreview from "@/components/ui/image-preview";
 
@@ -46,6 +49,20 @@ import DeleteNoteModal from "@/components/posts/delete-note-modal";
 
 // Sanitizes rich-text HTML before rendering it into the post card.
 import DOMPurify from "isomorphic-dompurify";
+
+/**
+ * PostAttachment
+ * A non-image file attached to a post.
+ * `downloadUrl` makes the browser save the file as `name` instead of opening it.
+ */
+export interface PostAttachment {
+	id: string;
+	name: string;
+	// Kind of file shown under the name, e.g. "PDF" or "Word document"
+	label: string;
+	url: string;
+	downloadUrl: string;
+}
 
 /**
  * Post
@@ -64,7 +81,11 @@ export interface Post {
 	title: string;
 	content: string;
 	images?: string[];
+	// Non-image files (PDF, Word, PowerPoint, Excel) offered as downloads
+	attachments?: PostAttachment[];
 	likes: number;
+	// Whether the logged-in user has liked the post
+	likedByMe?: boolean;
 	comments: number;
 	createdAt: string;
 }
@@ -106,8 +127,10 @@ export default function PostCard({
 	const isOwner = isOwnPost ?? isAuthor;
 
 
+	// Heart button state; likes are saved to the backend.
+	const { liked, likes, toggleLike } = usePostLike(post);
+
 	// Local interaction states; these do not update shared post data.
-	const [liked, setLiked] = useState(false);
 	const [isSaving, setIsSaving] = useState(false);
 
 	const { isSaved, savePost, unsavePost } = useSavedNotes();
@@ -374,7 +397,7 @@ export default function PostCard({
 
 					{/* Sanitize stored HTML before injecting it into the DOM. */}
 					<div
-						className="text-xs leading-relaxed [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_img]:max-w-full [&_img]:rounded-md"
+						className="text-xs leading-relaxed break-words [&_pre]:whitespace-pre-wrap [&_pre]:break-words [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_img]:max-w-full [&_img]:rounded-md"
 						dangerouslySetInnerHTML={{
 							__html: DOMPurify.sanitize(post.content),
 						}}
@@ -438,7 +461,7 @@ export default function PostCard({
 						type="button"
 						onClick={(e) => {
 							e.stopPropagation();
-							setLiked(!liked);
+							toggleLike();
 						}}
 						aria-pressed={liked}
 						className="flex shrink-0 items-center gap-2"
@@ -456,7 +479,7 @@ export default function PostCard({
 						/>
 
 						<span className="text-sm">
-							{post.likes + (liked ? 1 : 0)}
+							{likes}
 						</span>
 					</button>
 

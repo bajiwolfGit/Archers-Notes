@@ -76,6 +76,9 @@ interface SaveInput {
     images: string[];
     // Documents picked with the editor's "Attach file" button
     attachments: File[];
+    // IDs of the documents (PDF, Word, ...) the post already has that should
+    // stay. Left out to keep all of them.
+    keptFileIds?: string[];
     // Left out when editing a post, so its status stays as it is
     status?: "draft" | "published";
 }
@@ -238,6 +241,8 @@ export function PostsProvider({
 
         const storedImages = existing?.files.filter(isImageFile) ?? [];
         const storedUrls = storedImages.map((file) => file.file_url);
+        const storedDocuments =
+            existing?.files.filter((file) => !isImageFile(file)) ?? [];
 
         // Images still inside the HTML (a draft's) count as images too
         const { body, images: embeddedImages } = splitImages(
@@ -270,11 +275,19 @@ export function PostsProvider({
                 body,
                 status: input.status,
                 files,
-                // Stored images that were taken out in the editor; documents
-                // are left alone
-                remove_file_ids: storedImages
-                    .filter((file) => !images.includes(file.file_url))
-                    .map((file) => file.file_id),
+                // Stored images taken out in the editor, and stored documents
+                // removed from the "Existing Files" list
+                remove_file_ids: [
+                    ...storedImages.filter(
+                        (file) => !images.includes(file.file_url)
+                    ),
+                    ...(input.keptFileIds === undefined
+                        ? []
+                        : storedDocuments.filter(
+                              (file) =>
+                                  !input.keptFileIds!.includes(file.file_id)
+                          )),
+                ].map((file) => file.file_id),
             });
         }
 
@@ -322,6 +335,7 @@ export function PostsProvider({
             content: updatedPost.content,
             images: updatedPost.images ?? [],
             attachments,
+            keptFileIds: updatedPost.attachments?.map((file) => file.id),
         });
     }
 

@@ -11,7 +11,7 @@
 
 // Make a random comment
 
-import type { Post } from "@/components/home/post-card";
+import type { Post, PostAttachment } from "@/components/home/post-card";
 
 const isServer = typeof window === "undefined";
 
@@ -51,7 +51,15 @@ export interface ApiPost {
     };
     files: ApiPostFile[];
     likes: number;
+    // Whether the logged-in user has liked the post (false when logged out)
+    liked_by_me: boolean;
     comments: number;
+}
+
+/** What the backend answers after a like or unlike. */
+export interface LikeResult {
+    likes: number;
+    liked: boolean;
 }
 
 /** A verified course, as returned by GET /courses. */
@@ -180,10 +188,15 @@ export function fetchPosts(): Promise<ApiPost[]> {
 /**
  * One post by id. Throws when it does not exist or is not visible to the
  * caller. Never cached, so edits show up on the next visit.
+ *
+ * On the server there is no browser to attach the login cookie, so a server
+ * component passes the visitor's cookies in `cookie` to load the post as them
+ * (for liked_by_me and their own drafts).
  */
-export function fetchPost(postId: string): Promise<ApiPost> {
+export function fetchPost(postId: string, cookie?: string): Promise<ApiPost> {
     return request<ApiPost>(`/posts/${encodeURIComponent(postId)}`, {
         cache: "no-store",
+        ...(cookie ? { headers: { cookie } } : {}),
     });
 }
 
@@ -225,6 +238,20 @@ export function deletePost(postId: string): Promise<void> {
     return request<void>(`/posts/${postId}`, { method: "DELETE" });
 }
 
+/** Like a post. Liking it twice changes nothing. */
+export function likePost(postId: string): Promise<LikeResult> {
+    return request<LikeResult>(`/posts/${encodeURIComponent(postId)}/like`, {
+        method: "PUT",
+    });
+}
+
+/** Remove the logged-in user's like from a post. */
+export function unlikePost(postId: string): Promise<LikeResult> {
+    return request<LikeResult>(`/posts/${encodeURIComponent(postId)}/like`, {
+        method: "DELETE",
+    });
+}
+
 /** Whether a stored file is an image (as opposed to a PDF, DOCX, ...). */
 export function isImageFile(file: ApiPostFile): boolean {
     return (
@@ -260,6 +287,61 @@ export function formatRelativeTime(isoDate: string): string {
     return "Just now";
 }
 
+/** How each stored non-image file_type is described, and its extension. */
+const DOCUMENT_TYPES: Record<string, { label: string; extension: string }> = {
+    "application/pdf": { label: "PDF", extension: "pdf" },
+    docx: { label: "Word document", extension: "docx" },
+    pptx: { label: "PowerPoint presentation", extension: "pptx" },
+    xlsx: { label: "Excel spreadsheet", extension: "xlsx" },
+};
+
+/**
+ * The file's name, read from its bucket path.
+ *
+ * New files are stored as <user>/<post>/<random folder>/<file name>, so the
+ * last part is the uploaded file's name. Older files were stored as
+ * <user>/<post>/<random id>.<ext> and have no name, so they get a generic one.
+ */
+function attachmentName(fileUrl: string, extension: string): string {
+    try {
+        const parts = new URL(fileUrl).pathname.split("/");
+        const inBucket = parts.slice(parts.indexOf("post-files") + 1);
+
+        if (parts.includes("post-files") && inBucket.length === 4) {
+            return decodeURIComponent(inBucket[3]);
+        }
+    } catch {
+        // Not a normal URL (e.g. an old data: URL); use the generic name
+    }
+
+    return `Attachment.${extension}`;
+}
+
+/** Converts a stored non-image file into a downloadable attachment. */
+function toAttachment(file: ApiPostFile): PostAttachment {
+    const type = DOCUMENT_TYPES[file.file_type ?? ""];
+    const extension =
+        type?.extension ??
+        file.file_url.split(/[?#]/)[0].match(/\.([A-Za-z0-9]+)$/)?.[1] ??
+        "file";
+    const name = attachmentName(file.file_url, extension);
+
+    // The bucket sends the file as a download, under this name, when the URL
+    // has ?download=<name>. The "download" attribute alone is ignored for
+    // files on another site.
+    const downloadUrl = file.file_url.startsWith("http")
+        ? `${file.file_url}?download=${encodeURIComponent(name)}`
+        : file.file_url;
+
+    return {
+        id: file.file_id,
+        name,
+        label: type?.label ?? extension.toUpperCase(),
+        url: file.file_url,
+        downloadUrl,
+    };
+}
+
 /** Converts a backend post into the Post shape used by the components. */
 export function toPost(apiPost: ApiPost): Post {
     return {
@@ -272,7 +354,11 @@ export function toPost(apiPost: ApiPost): Post {
         title: apiPost.header,
         content: apiPost.body ?? "",
         images: apiPost.files.filter(isImageFile).map((file) => file.file_url),
+        attachments: apiPost.files
+            .filter((file) => !isImageFile(file))
+            .map(toAttachment),
         likes: apiPost.likes,
+        likedByMe: apiPost.liked_by_me ?? false,
         comments: apiPost.comments,
         createdAt: apiPost.created_at,
     };

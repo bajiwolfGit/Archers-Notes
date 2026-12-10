@@ -47,6 +47,9 @@ import DeleteNoteModal from "@/components/posts/delete-note-modal";
 // Image viewer for opening an attachment at its selected index.
 import ImagePreview from "@/components/ui/image-preview";
 
+// Like state for the heart button, saved to the backend.
+import { usePostLike } from "@/lib/use-post-like";
+
 // Shared TypeScript shape for post data.
 import type { Post } from "@/components/home/post-card";
 
@@ -93,11 +96,12 @@ export default function PostDetails({
     
     // Normalize optional image data to an array for grid rendering.
     const images = post.images ?? [];
+    const attachments = post.attachments ?? [];
     
 
     // Post interactions: locally track pinned, liked, and saved states.
     const [isPinned, setIsPinned] = useState(false);
-    const [liked, setLiked] = useState(false);
+    const { liked, likes, toggleLike } = usePostLike(post);
     const { isSaved, savePost, unsavePost } = useSavedNotes();
 
     const [isSaving, setIsSaving] = useState(false);
@@ -382,7 +386,7 @@ export default function PostDetails({
                             {/* Post Description */}
                             {/* Sanitize stored HTML before injecting it into the DOM. */}
                             <div
-                                className="mt-4 whitespace-pre-line text-xs leading-relaxed [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_img]:max-w-full [&_img]:rounded-md"
+                                className="mt-4 whitespace-pre-line text-xs leading-relaxed break-words [&_pre]:whitespace-pre-wrap [&_pre]:break-words [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_img]:max-w-full [&_img]:rounded-md"
                                 dangerouslySetInnerHTML={{
                                     __html: DOMPurify.sanitize(post.content),
                                 }}
@@ -432,13 +436,47 @@ export default function PostDetails({
                                 </div>
                             )}
 
+                            {/* Attached Files: PDFs and Office files, offered as downloads */}
+                            {attachments.length > 0 && (
+                                <ul
+                                    className="mt-5 space-y-2"
+                                    aria-label="Attached files"
+                                >
+                                    {attachments.map((file) => (
+                                        <li
+                                            key={file.id}
+                                            className="flex items-center justify-between rounded border border-gray-200 bg-gray-50 px-3 py-2"
+                                        >
+                                            <div className="min-w-0">
+                                                <p className="truncate text-xs font-medium">
+                                                    {file.name}
+                                                </p>
+
+                                                <p className="text-[10px] text-gray-500">
+                                                    {file.label}
+                                                </p>
+                                            </div>
+
+                                            <a
+                                                href={file.downloadUrl}
+                                                download={file.name}
+                                                className="ml-3 shrink-0 text-xs font-semibold text-[#00A651] hover:underline"
+                                                aria-label={`Download ${file.name}`}
+                                            >
+                                                Download
+                                            </a>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+
                             {/* Post Actions */}
                             <div className="mt-5 flex items-center gap-6">
 
                                 {/* Like */}
                                 <button
                                     type="button"
-                                    onClick={() => setLiked((previous) => !previous)}
+                                    onClick={toggleLike}
                                     aria-pressed={liked}
                                     className="flex shrink-0 items-center gap-2"
                                 >
@@ -454,7 +492,7 @@ export default function PostDetails({
                                     />
 
                                     <span className="text-sm">
-                                        {post.likes + (liked ? 1 : 0)}
+                                        {likes}
                                     </span>
                                 </button>
 

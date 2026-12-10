@@ -1,72 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, post_status } from '../generated/prisma/client.js';
+import { post_status } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-
-const postSelect = {
-    post_id: true,
-    header: true,
-    body: true,
-    status: true,
-    created_at: true,
-    updated_at: true,
-    courses: {
-        select: {
-            course_id: true,
-            code: true,
-            name: true,
-        },
-    },
-    users: {
-        select: {
-            id: true,
-            name: true,
-            username: true,
-            avatar_url: true,
-        },
-    },
-    post_files: {
-        select: {
-            file_id: true,
-            file_url: true,
-            file_type: true,
-        },
-    },
-    _count: {
-        select: {
-            comments: true,
-            post_votes: {
-                where: {
-                    value: {
-                        gt: 0,
-                    },
-                },
-            },
-        },
-    },
-} satisfies Prisma.postsSelect;
-
-type PostRow = Prisma.postsGetPayload<{
-    select: typeof postSelect;
-}>;
-
-function toPostResponse(post: PostRow) {
-    const {
-        courses,
-        users,
-        post_files,
-        _count,
-        ...rest
-    } = post;
-
-    return {
-        ...rest,
-        course: courses,
-        author: users,
-        files: post_files,
-        likes: _count.post_votes,
-        comments: _count.comments,
-    };
-}
+import { postSelectFor, toPostResponse } from '../posts/post-response.js';
 
 @Injectable()
 export class SavedNotesService {
@@ -85,7 +20,7 @@ export class SavedNotesService {
             },
             select: {
                 posts: {
-                    select: postSelect,
+                    select: postSelectFor(userId),
                 },
             },
         });

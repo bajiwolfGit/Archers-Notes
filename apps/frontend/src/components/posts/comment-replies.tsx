@@ -405,7 +405,7 @@ export default function CommentReplies({
                                  * to strong and em elements.
                                  */}
                                 <div
-                                    className="comment-content mt-3 break-words text-[11px] leading-relaxed [&_strong]:font-bold [&_em]:italic"
+                                    className="comment-content mt-3 break-words text-[11px] leading-relaxed [&_pre]:whitespace-pre-wrap [&_pre]:break-words [&_strong]:font-bold [&_em]:italic"
                                     dangerouslySetInnerHTML={{
                                         __html: DOMPurify.sanitize(reply.text),
                                     }}

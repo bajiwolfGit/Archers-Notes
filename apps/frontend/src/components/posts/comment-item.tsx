@@ -312,7 +312,7 @@ export default function CommentItem({
                      */}
                     <div
                         onClick={onImageClick}
-                        className="comment-content mt-3 break-words text-[11px] leading-relaxed [&_p]:whitespace-pre-wrap [&_strong]:font-bold [&_em]:italic [&_img]:cursor-zoom-in"
+                        className="comment-content mt-3 break-words text-[11px] leading-relaxed [&_pre]:whitespace-pre-wrap [&_pre]:break-words [&_p]:whitespace-pre-wrap [&_strong]:font-bold [&_em]:italic [&_img]:cursor-zoom-in"
                         dangerouslySetInnerHTML={{
                             __html: DOMPurify.sanitize(comment.text),
                         }}
