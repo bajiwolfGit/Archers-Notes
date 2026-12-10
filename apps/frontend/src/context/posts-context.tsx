@@ -17,6 +17,7 @@ import {
     deletePost as deletePostRequest,
     fetchCourses,
     fetchMyPosts,
+    fetchPost,
     fetchPosts,
     isImageFile,
     toDraft,
@@ -26,6 +27,7 @@ import {
     type ApiPost,
     type Draft,
 } from "@/lib/posts-api";
+import { fetchAdminNote } from "@/lib/admin-api";
 
 // Draft Interface
 export type { Draft };
@@ -80,6 +82,36 @@ interface SaveInput {
     status?: "draft" | "published";
 }
 
+const UUID_PATTERN =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Loads one post for editing: the public endpoint first, then the admin one
+// (which also returns hidden notes). Throws when neither can load it.
+async function loadPostForEdit(postId: string): Promise<ApiPost> {
+    try {
+        return await fetchPost(postId);
+    } catch {
+        return (await fetchAdminNote(postId)).post;
+    }
+}
+
+// Read a picked file as a base64 data URL, the form the backend stores
+function readFileAsDataUrl(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+
+        reader.onload = () => {
+            if (typeof reader.result === "string") {
+                resolve(reader.result);
+            } else {
+                reject(new Error(`Failed to read ${file.name}.`));
+            }
+        };
+
+        reader.onerror = () =>
+            reject(new Error(`Failed to read ${file.name}.`));
+
+        reader.readAsDataURL(file);
 // File extensions for images pasted into the editor
 const IMAGE_EXTENSIONS: Record<string, string> = {
     "image/jpeg": "jpg",
@@ -229,6 +261,13 @@ export function PostsProvider({
             throw new Error("Please select a course.");
         }
 
+        const attachmentFiles: NewPostFile[] = await Promise.all(
+            input.attachments.map(async (file) => ({
+                file_url: await readFileAsDataUrl(file),
+            }))
+        );
+
+        let existing =
         const existing =
             input.id === undefined
                 ? undefined
@@ -236,6 +275,11 @@ export function PostsProvider({
                       (post) => post.post_id === String(input.id)
                   );
 
+        // A saved post that is not in the loaded lists (an older note, or
+        // one an admin is editing) must be updated, never re-created.
+        if (!existing && input.id !== undefined && UUID_PATTERN.test(String(input.id))) {
+            existing = await loadPostForEdit(String(input.id));
+        }
         const storedImages = existing?.files.filter(isImageFile) ?? [];
         const storedUrls = storedImages.map((file) => file.file_url);
 

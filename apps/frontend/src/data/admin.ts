@@ -370,3 +370,78 @@ export function downloadCsv(
 
 	URL.revokeObjectURL(url);
 }
+
+// ---------------------------------------------------------------------------
+// Backend-connected admin features (course verification, flagged notes,
+// notes CRUD, history). Everything above is unchanged.
+// ---------------------------------------------------------------------------
+
+/** Moderation status of a note, as shown in the admin pages. */
+export type NoteModerationStatus = "Live" | "Hidden" | "Removed" | "In Review" | "Draft";
+
+export interface AdminNote {
+	id: string;
+	title: string;
+	content: string;
+	author: { id: string; name: string };
+	course: string;
+	createdAt: string;
+	updatedAt: string;
+	likes: number;
+	comments: number;
+	attachments: number;
+	status: NoteModerationStatus;
+	openReports: number;
+}
+
+/** A report filed against a note. */
+export interface AdminNoteReport {
+	id: string;
+	reason: string;
+	details: string;
+	reporter: string;
+	createdAt: string;
+	status: ReportStatus;
+}
+
+export interface AdminCourse {
+	id: number;
+	code: string;
+	name: string;
+	college: string;
+	collegeId: number;
+	/** Pending courses were added by students and cannot be posted under yet. */
+	status: "Verified" | "Pending";
+	createdBy: string | null;
+	notes: number;
+	students: number;
+}
+
+export interface AdminCollege {
+	college_id: number;
+	name: string;
+}
+
+export interface AdminStats {
+	flaggedNotes: number;
+	openReports: number;
+	notesPostedToday: number;
+	pendingCourses: number;
+	newUsers: number;
+}
+
+/** One row of the History tab: who made which post and when. */
+export interface HistoryEntry {
+	id: string;
+	title: string;
+	author: { id: string; name: string; username: string };
+	course: string;
+	status: NoteModerationStatus;
+	createdAt: string;
+	updatedAt: string;
+	edited: boolean;
+}
+
+export function isOpenReport(report: { status: ReportStatus }) {
+	return report.status === "Open" || report.status === "In Review";
+}

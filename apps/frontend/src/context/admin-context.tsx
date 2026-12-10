@@ -1,7 +1,19 @@
 "use client";
 
+/**
+ * File: context/admin-context.tsx
+ *
+ * Shared data for the admin pages.
+ *
+ * - Users, reports and the activity log are mock data kept in localStorage
+ *   (used by the Users, Reports and Activity Log pages).
+ * - Access, stats, colleges and courses come from the backend (used by the
+ *   Dashboard, Notes, Courses and History pages).
+ */
+
 import {
 	createContext,
+	useCallback,
 	useContext,
 	useEffect,
 	useState,
@@ -14,17 +26,31 @@ import {
 	createMockReports,
 	createMockUsers,
 	type ActivityLogEntry,
+	type AdminCollege,
+	type AdminCourse,
 	type AdminReport,
+	type AdminStats,
 	type AdminUser,
 } from "@/data/admin";
+
+import {
+	fetchAdminColleges,
+	fetchAdminCourses,
+	fetchAdminMe,
+	fetchAdminStats,
+} from "@/lib/admin-api";
 
 const USERS_STORAGE_KEY = "archers-notes-admin-users";
 const REPORTS_STORAGE_KEY = "archers-notes-admin-reports";
 const ACTIVITY_STORAGE_KEY = "archers-notes-admin-activity";
 
+type AccessState = "checking" | "allowed" | "denied";
+
 interface AdminContextType {
 	loaded: boolean;
 	now: number;
+
+	// Mock data (Users, Reports, Activity Log pages)
 	users: AdminUser[];
 	reports: AdminReport[];
 	activityLog: ActivityLogEntry[];
@@ -34,6 +60,19 @@ interface AdminContextType {
 	deleteUser: (id: number) => void;
 	updateReports: (ids: number[], updates: Partial<AdminReport>) => void;
 	logAction: (action: string, target: string, reason?: string) => void;
+
+	// Backend data (Dashboard, Notes, Courses, History pages)
+	/** Whether the signed-in user may use the admin pages. */
+	access: AccessState;
+	/** Message of the last failed backend load, if any. */
+	loadError: string | null;
+	me: { id: string; name: string } | null;
+	stats: AdminStats | null;
+	colleges: AdminCollege[];
+	courses: AdminCourse[];
+	refreshStats: () => Promise<void>;
+	refreshCourses: () => Promise<void>;
+	setCourses: (courses: AdminCourse[]) => void;
 }
 
 const AdminContext = createContext<AdminContextType | undefined>(undefined);
@@ -60,31 +99,92 @@ function writeStorage<T>(key: string, value: T) {
 export function AdminProvider({ children }: { children: ReactNode }) {
 	const [loaded, setLoaded] = useState(false);
 	const [now, setNow] = useState(0);
+
+	// Mock data
 	const [users, setUsers] = useState<AdminUser[]>([]);
 	const [reports, setReports] = useState<AdminReport[]>([]);
 	const [activityLog, setActivityLog] = useState<ActivityLogEntry[]>([]);
 
-	useEffect(() => {
-		const current = Date.now();
+	// Backend data
+	const [access, setAccess] = useState<AccessState>("checking");
+	const [loadError, setLoadError] = useState<string | null>(null);
+	const [me, setMe] = useState<{ id: string; name: string } | null>(null);
+	const [stats, setStats] = useState<AdminStats | null>(null);
+	const [colleges, setColleges] = useState<AdminCollege[]>([]);
+	const [courses, setCoursesState] = useState<AdminCourse[]>([]);
 
-		setNow(current);
-		setUsers(
-			readStorage<AdminUser[]>(USERS_STORAGE_KEY) ?? createMockUsers(current)
-		);
-		setReports(
-			readStorage<AdminReport[]>(REPORTS_STORAGE_KEY) ??
-				createMockReports(current)
-		);
-		setActivityLog(
-			readStorage<ActivityLogEntry[]>(ACTIVITY_STORAGE_KEY) ??
-				createMockActivityLog(current)
-		);
-		setLoaded(true);
+	const refreshStats = useCallback(async () => {
+		setStats(await fetchAdminStats());
+		setNow(Date.now());
+	}, []);
+
+	const refreshCourses = useCallback(async () => {
+		setCoursesState(await fetchAdminCourses());
+	}, []);
+
+	useEffect(() => {
+		let cancelled = false;
+
+		async function load() {
+			const current = Date.now();
+
+			setNow(current);
+
+			// Mock data, as before
+			setUsers(
+				readStorage<AdminUser[]>(USERS_STORAGE_KEY) ?? createMockUsers(current)
+			);
+			setReports(
+				readStorage<AdminReport[]>(REPORTS_STORAGE_KEY) ??
+					createMockReports(current)
+			);
+			setActivityLog(
+				readStorage<ActivityLogEntry[]>(ACTIVITY_STORAGE_KEY) ??
+					createMockActivityLog(current)
+			);
+
+			// Backend: admin check first, then the data
+			try {
+				const admin = await fetchAdminMe();
+				if (cancelled) return;
+				setMe(admin);
+				setAccess("allowed");
+			} catch {
+				if (!cancelled) setAccess("denied");
+				return;
+			}
+
+			const results = await Promise.allSettled([
+				refreshStats(),
+				refreshCourses(),
+				fetchAdminColleges().then(setColleges),
+			]);
+
+			if (cancelled) return;
+
+			const failed = results.find(
+				(result): result is PromiseRejectedResult => result.status === "rejected"
+			);
+
+			setLoadError(
+				failed
+					? failed.reason instanceof Error
+						? failed.reason.message
+						: "Some admin data could not be loaded."
+					: null
+			);
+			setLoaded(true);
+		}
+
+		void load();
 
 		const interval = window.setInterval(() => setNow(Date.now()), 60000);
 
-		return () => window.clearInterval(interval);
-	}, []);
+		return () => {
+			cancelled = true;
+			window.clearInterval(interval);
+		};
+	}, [refreshStats, refreshCourses]);
 
 	useEffect(() => {
 		if (loaded) writeStorage(USERS_STORAGE_KEY, users);
@@ -97,6 +197,8 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 	useEffect(() => {
 		if (loaded) writeStorage(ACTIVITY_STORAGE_KEY, activityLog);
 	}, [activityLog, loaded]);
+
+	// ---------- Mock data actions ----------
 
 	function getUser(id: number) {
 		return users.find((user) => user.id === id);
@@ -138,7 +240,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 			{
 				id: timestamp + Math.random(),
 				createdAt: new Date(timestamp).toISOString(),
-				admin: CURRENT_ADMIN,
+				admin: me?.name ?? CURRENT_ADMIN,
 				action,
 				target,
 				reason,
@@ -148,6 +250,19 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 
 		setNow(timestamp);
 	}
+
+	// ---------- Backend actions ----------
+
+	// Stats include the pending course count, so keep them in step.
+	const setCourses = useCallback(
+		(next: AdminCourse[]) => {
+			setCoursesState(next);
+			refreshStats().catch((error) =>
+				console.error("Failed to reload stats:", error)
+			);
+		},
+		[refreshStats]
+	);
 
 	return (
 		<AdminContext.Provider
@@ -163,6 +278,15 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 				deleteUser,
 				updateReports,
 				logAction,
+				access,
+				loadError,
+				me,
+				stats,
+				colleges,
+				courses,
+				refreshStats,
+				refreshCourses,
+				setCourses,
 			}}
 		>
 			{children}

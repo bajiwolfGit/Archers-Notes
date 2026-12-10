@@ -1,7 +1,7 @@
 *** Settings ***
 Resource          ../resources/app_common.resource
 Suite Setup       Start Browser
-Test Setup        Start Test Context
+Test Setup        Start Signed In Test Context    ${STUDENT_ONE}
 Test Tags         reporting    ui
 
 *** Variables ***
