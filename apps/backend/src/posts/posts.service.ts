@@ -236,9 +236,6 @@ export class PostsService {
     const now = new Date();
     const isBeingPublished =
       statusChanges && status === post_status.published;
-    const addFiles = dto.add_files ?? [];
-    const removeFileIds = dto.remove_file_ids ?? [];
-      statusChanges && dto.status === post_status.published;
 
     const added = await this.uploadFiles(userId, postId, checkedFiles);
 
