@@ -9,7 +9,10 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFiles,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
 import {
   AllowAnonymous,
   CurrentUser,
@@ -23,9 +26,23 @@ import {
   ListPostsQueryDto,
 } from './dto/list-posts-query.dto.js';
 import { UpdatePostDto } from './dto/update-post.dto.js';
+import type { UploadedPostFile } from './post-files.js';
+import {
+  FILES_FIELD,
+  MAX_FILE_BYTES,
+  MAX_FILES_PER_POST,
+  MAX_TEXT_FIELD_BYTES,
+} from './posts.constants.js';
 import { PostsService } from './posts.service.js';
 
 type LoggedInUser = AuthUser<typeof auth>;
+
+// Reads multipart/form-data requests: up to 10 files in the "files" field,
+// kept in memory until they are sent to Supabase Storage. A file over 5 MB
+// is answered with 413. JSON requests (no files) pass through untouched.
+const FileUploads = FilesInterceptor(FILES_FIELD, MAX_FILES_PER_POST, {
+  limits: { fileSize: MAX_FILE_BYTES, fieldSize: MAX_TEXT_FIELD_BYTES },
+});
 
 // Routes are login-only unless marked otherwise: BetterAuthModule registers a
 // global guard that rejects requests without a session.
@@ -69,20 +86,29 @@ export class PostsController {
     return this.postsService.findOne(id, user?.id);
   }
 
-  // Create a post or save a draft, depending on "status"
+  // Create a post or save a draft, depending on "status". Files, if any, are
+  // uploaded in the "files" field of a multipart/form-data request.
   @Post()
-  create(@CurrentUser() user: LoggedInUser, @Body() dto: CreatePostDto) {
-    return this.postsService.create(user.id, dto);
+  @UseInterceptors(FileUploads)
+  create(
+    @CurrentUser() user: LoggedInUser,
+    @Body() dto: CreatePostDto,
+    @UploadedFiles() files?: UploadedPostFile[],
+  ) {
+    return this.postsService.create(user.id, dto, files);
   }
 
   // Edit a post, publish a draft, or add/remove files. Author only.
+  // New files go in the "files" field, like on create.
   @Patch(':id')
+  @UseInterceptors(FileUploads)
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: LoggedInUser,
     @Body() dto: UpdatePostDto,
+    @UploadedFiles() files?: UploadedPostFile[],
   ) {
-    return this.postsService.update(id, user.id, dto);
+    return this.postsService.update(id, user.id, dto, files);
   }
 
   // Delete a post or draft. Author only.

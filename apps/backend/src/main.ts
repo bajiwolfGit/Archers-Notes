@@ -32,8 +32,9 @@ async function bootstrap() {
   allowedHeaders: ["Content-Type", "Authorization"],
 });
 
-  // Post files arrive as base64 inside the JSON body, which is far larger
-  // than Express's default 100kb limit.
+  // Post files are uploaded as multipart/form-data, but posts without files
+  // can still be sent as JSON, and a long note can pass Express's default
+  // 100kb limit.
   app.useBodyParser('json', { limit: JSON_BODY_LIMIT });
 
   app.useGlobalPipes(new ValidationPipe({whitelist: true, transform: true, }), );
