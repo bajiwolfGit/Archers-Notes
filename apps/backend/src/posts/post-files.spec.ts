@@ -1,5 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
-import { checkPostFiles, type UploadedPostFile } from './post-files.js';
+import {
+  checkPostFiles,
+  safeFileName,
+  type UploadedPostFile,
+} from './post-files.js';
 import { MAX_FILE_BYTES } from './posts.constants.js';
 
 function upload(
@@ -78,5 +82,37 @@ describe('checkPostFiles', () => {
     const big = upload('image/png', PNG_BYTES, 'big.png');
     big.size = MAX_FILE_BYTES + 1;
     expect(() => checkPostFiles([big])).toThrow('big.png is larger than 5 MB.');
+  });
+});
+
+describe('safeFileName', () => {
+  it('keeps a normal name and uses the real extension', () => {
+    expect(safeFileName('Lecture 3 (Week 2).pptx', 'pptx')).toBe(
+      'Lecture 3 (Week 2).pptx',
+    );
+    expect(safeFileName('report.PDF', 'pdf')).toBe('report.pdf');
+    expect(safeFileName('notes.txt', 'pdf')).toBe('notes.pdf');
+    expect(safeFileName('notes', 'docx')).toBe('notes.docx');
+  });
+
+  it('replaces characters that are not allowed in bucket paths', () => {
+    expect(safeFileName('a/b\\c?d#e%f.docx', 'docx')).toBe('a_b_c_d_e_f.docx');
+    expect(safeFileName("Bob's  notes!!.xlsx", 'xlsx')).toBe('Bob_s notes.xlsx');
+  });
+
+  it('reads UTF-8 names that multer passed on as Latin-1', () => {
+    const garbled = Buffer.from('Résumé.pdf', 'utf8').toString('latin1');
+    expect(safeFileName(garbled, 'pdf')).toBe('Resume.pdf');
+  });
+
+  it('falls back to "file" when nothing usable is left', () => {
+    expect(safeFileName('', 'pdf')).toBe('file.pdf');
+    expect(safeFileName('日本語.pdf', 'pdf')).toBe('file.pdf');
+    expect(safeFileName('...', 'pdf')).toBe('file.pdf');
+  });
+
+  it('shortens very long names', () => {
+    const name = safeFileName(`${'a'.repeat(300)}.pdf`, 'pdf');
+    expect(name).toBe(`${'a'.repeat(100)}.pdf`);
   });
 });

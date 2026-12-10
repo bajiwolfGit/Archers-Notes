@@ -8,13 +8,13 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   UploadedFiles,
   UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import {
-  AllowAnonymous,
   CurrentUser,
   OptionalAuth,
   type AuthUser,
@@ -51,10 +51,14 @@ export class PostsController {
   constructor(private readonly postsService: PostsService) {}
 
   // Feed of published posts. Optional filter: GET /posts?course=STSWENG
+  // Open to everyone; when logged in, liked_by_me shows the user's likes.
   @Get()
-  @AllowAnonymous()
-  findAll(@Query() query: ListPostsQueryDto) {
-    return this.postsService.findAll(query);
+  @OptionalAuth()
+  findAll(
+    @Query() query: ListPostsQueryDto,
+    @CurrentUser() user: LoggedInUser | null,
+  ) {
+    return this.postsService.findAll(query, user?.id);
   }
 
   // The logged-in user's own posts. GET /posts/mine?status=draft lists drafts.
@@ -67,13 +71,15 @@ export class PostsController {
     return this.postsService.findMine(user.id, query);
   }
 
-  // Published posts belonging to a specific user.
+  // Published posts belonging to a specific user. Open to everyone; when
+  // logged in, liked_by_me shows the user's likes.
   @Get('user/:userId')
-  @AllowAnonymous()
+  @OptionalAuth()
   findUserPosts(
     @Param('userId', ParseUUIDPipe) userId: string,
+    @CurrentUser() user: LoggedInUser | null,
   ) {
-    return this.postsService.findUserPosts(userId);
+    return this.postsService.findUserPosts(userId, user?.id);
   }
 
   // One post. Published posts are public; a draft only opens for its author.
@@ -109,6 +115,25 @@ export class PostsController {
     @UploadedFiles() files?: UploadedPostFile[],
   ) {
     return this.postsService.update(id, user.id, dto, files);
+  }
+
+  // Like a published post. Liking it twice changes nothing.
+  // Answers { likes, liked: true }.
+  @Put(':id/like')
+  like(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: LoggedInUser,
+  ) {
+    return this.postsService.like(id, user.id);
+  }
+
+  // Remove your like from a post. Answers { likes, liked: false }.
+  @Delete(':id/like')
+  unlike(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: LoggedInUser,
+  ) {
+    return this.postsService.unlike(id, user.id);
   }
 
   // Delete a post or draft. Author only.

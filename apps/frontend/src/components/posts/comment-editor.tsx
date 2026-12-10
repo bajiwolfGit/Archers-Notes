@@ -43,10 +43,12 @@ export type CommentAttachment = EditorAttachment;
  *                      content and an array of attachments.
  */
 interface CommentEditorProps {
+	// Resolves to false when the comment could not be saved, so the editor
+	// keeps what was written
 	onSubmit: (
 		html: string,
 		attachments: CommentAttachment[]
-	) => void;
+	) => Promise<boolean>;
 }
 
 /**

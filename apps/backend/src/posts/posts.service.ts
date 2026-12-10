@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, post_status, user_role } from '../generated/prisma/client.js';
+import { post_status, user_role } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SupabaseStorageService } from '../storage/supabase-storage.service.js';
 import { CreatePostDto, USER_STATUSES } from './dto/create-post.dto.js';
@@ -19,6 +19,11 @@ import {
   type CheckedPostFile,
   type UploadedPostFile,
 } from './post-files.js';
+import {
+  postSelectFor,
+  toPostResponse,
+  type PostResponse,
+} from './post-response.js';
 import { MAX_FILES_PER_POST } from './posts.constants.js';
 
 // Most posts returned by one list request
@@ -30,39 +35,10 @@ interface StoredFile {
   file_type: string;
 }
 
-// Everything the API returns about a post
-export const postSelect = {
-  post_id: true,
-  header: true,
-  body: true,
-  status: true,
-  created_at: true,
-  updated_at: true,
-  courses: { select: { course_id: true, code: true, name: true } },
-  users: { select: { id: true, name: true, username: true, avatar_url: true } },
-  post_files: { select: { file_id: true, file_url: true, file_type: true } },
-  _count: {
-    select: {
-      comments: true,
-      post_votes: { where: { value: { gt: 0 } } },
-    },
-  },
-} satisfies Prisma.postsSelect;
-
-type PostRow = Prisma.postsGetPayload<{ select: typeof postSelect }>;
-
-// Renames the Prisma relation fields to what they mean for a post
-export function toPostResponse(row: PostRow) {
-  const { courses, users, post_files, _count, ...post } = row;
-
-  return {
-    ...post,
-    course: courses,
-    author: users,
-    files: post_files,
-    likes: _count.post_votes,
-    comments: _count.comments,
-  };
+// What the like and unlike endpoints answer with
+export interface LikeResult {
+  likes: number;
+  liked: boolean;
 }
 
 function isUserStatus(status: post_status): boolean {
@@ -76,8 +52,9 @@ export class PostsService {
     private readonly storage: SupabaseStorageService,
   ) {}
 
-  // READ (feed): published posts only, newest first
-  async findAll(query: ListPostsQueryDto = {}) {
+  // READ (feed): published posts only, newest first. viewerId (the logged-in
+  // user, if any) is used for liked_by_me.
+  async findAll(query: ListPostsQueryDto = {}, viewerId?: string) {
     const rows = await this.prisma.posts.findMany({
       where: {
         status: post_status.published,
@@ -87,7 +64,7 @@ export class PostsService {
       },
       orderBy: { created_at: 'desc' },
       take: LIST_LIMIT,
-      select: postSelect,
+      select: postSelectFor(viewerId),
     });
 
     return rows.map(toPostResponse);
@@ -102,14 +79,15 @@ export class PostsService {
         status: query.status ?? { not: post_status.deleted },
       },
       orderBy: { updated_at: 'desc' },
-      select: postSelect,
+      select: postSelectFor(userId),
     });
 
     return rows.map(toPostResponse);
   }
 
   // READ (user posts): published posts belonging to a specific user.
-  async findUserPosts(userId: string) {
+  // viewerId (the logged-in user, if any) is used for liked_by_me.
+  async findUserPosts(userId: string, viewerId?: string) {
     const rows = await this.prisma.posts.findMany({
       where: {
         user_id: userId,
@@ -117,7 +95,7 @@ export class PostsService {
       },
       orderBy: { created_at: 'desc' },
       take: LIST_LIMIT,
-      select: postSelect,
+      select: postSelectFor(viewerId),
     });
 
     return rows.map(toPostResponse);
@@ -128,7 +106,7 @@ export class PostsService {
   async findOne(postId: string, userId?: string) {
     const row = await this.prisma.posts.findUnique({
       where: { post_id: postId },
-      select: postSelect,
+      select: postSelectFor(userId),
     });
 
     if (!row || row.status === post_status.deleted) {
@@ -174,7 +152,7 @@ export class PostsService {
             post_files: { create: stored },
           }),
         },
-        select: postSelect,
+        select: postSelectFor(userId),
       });
 
       return toPostResponse(row);
@@ -239,7 +217,7 @@ export class PostsService {
 
     const added = await this.uploadFiles(userId, postId, checkedFiles);
 
-    let response: ReturnType<typeof toPostResponse>;
+    let response: PostResponse;
 
     try {
       response = await this.prisma.$transaction(async (tx) => {
@@ -271,7 +249,7 @@ export class PostsService {
             // the moment the draft was first saved
             ...(isBeingPublished && { created_at: now }),
           },
-          select: postSelect,
+          select: postSelectFor(userId),
         });
 
         return toPostResponse(row);
@@ -300,6 +278,52 @@ export class PostsService {
     await this.prisma.posts.update({
       where: { post_id: postId },
       data: { status: post_status.deleted, updated_at: new Date() },
+    });
+  }
+
+  // LIKE: the logged-in user likes a published post. Liking it again changes
+  // nothing. Answers with the post's new like count.
+  async like(postId: string, userId: string): Promise<LikeResult> {
+    await this.ensureLikeable(postId);
+
+    await this.prisma.post_votes.upsert({
+      where: { user_id_post_id: { user_id: userId, post_id: postId } },
+      create: { user_id: userId, post_id: postId, value: 1 },
+      update: { value: 1 },
+    });
+
+    return { likes: await this.countLikes(postId), liked: true };
+  }
+
+  // UNLIKE: removes the logged-in user's like, if there is one. Answers with
+  // the post's new like count.
+  async unlike(postId: string, userId: string): Promise<LikeResult> {
+    await this.ensureLikeable(postId);
+
+    await this.prisma.post_votes.deleteMany({
+      where: { user_id: userId, post_id: postId },
+    });
+
+    return { likes: await this.countLikes(postId), liked: false };
+  }
+
+  // Only published posts can be liked or unliked. Anything else is answered
+  // like a missing post, as on GET /posts/:id.
+  private async ensureLikeable(postId: string) {
+    const post = await this.prisma.posts.findUnique({
+      where: { post_id: postId },
+      select: { status: true },
+    });
+
+    if (!post || post.status !== post_status.published) {
+      throw new NotFoundException('Post not found');
+    }
+  }
+
+  // Same count as "likes" in a post response
+  private countLikes(postId: string) {
+    return this.prisma.post_votes.count({
+      where: { post_id: postId, value: { gt: 0 } },
     });
   }
 
@@ -347,7 +371,7 @@ export class PostsService {
   }
 
   // Uploads checked files to the post-files bucket under
-  // <userId>/<postId>/<random>.<ext>. If any upload fails, the ones that
+  // <userId>/<postId>/<random>/<file name>. If any upload fails, the ones that
   // succeeded are deleted again and the error is passed on.
   private async uploadFiles(
     userId: string,
@@ -357,7 +381,8 @@ export class PostsService {
     const results = await Promise.allSettled(
       files.map((file) =>
         this.storage.uploadPostFile(
-          `${userId}/${postId}/${randomUUID()}.${file.extension}`,
+          // The random folder keeps two files with the same name apart
+          `${userId}/${postId}/${randomUUID()}/${file.fileName}`,
           file.data,
           file.contentType,
         ),

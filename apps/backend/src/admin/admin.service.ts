@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { post_status, Prisma } from '../generated/prisma/client.js';
-import { postSelect, toPostResponse } from '../posts/posts.service.js';
+import { postSelectFor, toPostResponse } from '../posts/post-response.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AdminActor } from './admin.guard.js';
 import {
@@ -116,7 +116,7 @@ export class AdminService {
       orderBy: { created_at: 'desc' },
       take: LIST_LIMIT,
       select: {
-        ...postSelect,
+        ...postSelectFor(),
         _count: {
           select: {
             comments: true,
@@ -169,7 +169,7 @@ export class AdminService {
   async getNote(id: string) {
     const row = await this.prisma.posts.findUnique({
       where: { post_id: id },
-      select: postSelect,
+      select: postSelectFor(),
     });
 
     if (!row || row.status === post_status.draft) {

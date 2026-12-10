@@ -58,6 +58,8 @@ function postRow(overrides: Record<string, unknown> = {}) {
     courses: { course_id: 1, code: 'STSWENG', name: 'Software Engineering' },
     users: { id: AUTHOR, name: 'Alex', username: 'alex', avatar_url: null },
     post_files: [{ file_id: 'f1', file_url: PNG, file_type: 'image/png' }],
+    // The caller's own like; empty when they have not liked the post
+    post_votes: [],
     _count: { comments: 2, post_votes: 5 },
     ...overrides,
   };
@@ -86,6 +88,11 @@ function createPrismaMock() {
     post_files: {
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
       createMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
+    post_votes: {
+      upsert: vi.fn().mockResolvedValue({}),
+      deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+      count: vi.fn().mockResolvedValue(7),
     },
     courses: {
       findUnique: vi.fn().mockResolvedValue({ is_verified: true }),
@@ -143,10 +150,35 @@ describe('PostsService', () => {
         author: { id: AUTHOR, username: 'alex' },
         files: [{ file_id: 'f1', file_type: 'image/png' }],
         likes: 5,
+        liked_by_me: false,
         comments: 2,
       });
       expect(post).not.toHaveProperty('users');
       expect(post).not.toHaveProperty('_count');
+      expect(post).not.toHaveProperty('post_votes');
+    });
+
+    it("marks posts the logged-in user has liked", async () => {
+      prisma.posts.findMany.mockResolvedValue([
+        postRow({ post_votes: [{ value: 1 }] }),
+      ]);
+
+      const [post] = await service.findAll({}, STRANGER);
+
+      expect(post.liked_by_me).toBe(true);
+      // Only that user's own like is looked up
+      expect(
+        prisma.posts.findMany.mock.calls[0][0].select.post_votes.where,
+      ).toEqual({ user_id: { equals: STRANGER }, value: { gt: 0 } });
+    });
+
+    it('looks up no likes when nobody is logged in', async () => {
+      await service.findAll();
+
+      // A missing user id must not turn into "every user's likes"
+      expect(
+        prisma.posts.findMany.mock.calls[0][0].select.post_votes.where.user_id,
+      ).toEqual({ in: [] });
     });
 
     it('filters by course code without regard to letter case', async () => {
@@ -287,10 +319,16 @@ describe('PostsService', () => {
       const { data } = prisma.posts.create.mock.calls[0][0];
       const paths = storage.uploadPostFile.mock.calls.map(([path]) => path);
 
-      // Stored under <author>/<the new post's id>/
+      // Stored as <author>/<the new post's id>/<random folder>/<file name>
       for (const path of paths) {
         expect(path.startsWith(`${AUTHOR}/${data.post_id}/`)).toBe(true);
       }
+      expect(paths.map((path) => path.split('/').pop())).toEqual([
+        'a.png',
+        'b.pdf',
+        'c.pptx',
+      ]);
+      expect(new Set(paths.map((path) => path.split('/')[2])).size).toBe(3);
       expect(paths.map((path) => path.split('.').pop())).toEqual([
         'png',
         'pdf',
@@ -583,6 +621,68 @@ describe('PostsService', () => {
       await expect(service.remove(POST_ID, AUTHOR)).rejects.toThrow(
         NotFoundException,
       );
+    });
+  });
+
+  describe('like', () => {
+    it('saves a like and answers with the new count', async () => {
+      prisma.posts.findUnique.mockResolvedValue({ status: 'published' });
+
+      await expect(service.like(POST_ID, STRANGER)).resolves.toEqual({
+        likes: 7,
+        liked: true,
+      });
+      expect(prisma.post_votes.upsert).toHaveBeenCalledWith({
+        where: { user_id_post_id: { user_id: STRANGER, post_id: POST_ID } },
+        create: { user_id: STRANGER, post_id: POST_ID, value: 1 },
+        update: { value: 1 },
+      });
+      expect(prisma.post_votes.count).toHaveBeenCalledWith({
+        where: { post_id: POST_ID, value: { gt: 0 } },
+      });
+    });
+
+    it.each(['draft', 'archived', 'deleted'])(
+      'refuses a %s post as not found',
+      async (status) => {
+        prisma.posts.findUnique.mockResolvedValue({ status });
+
+        await expect(service.like(POST_ID, STRANGER)).rejects.toBeInstanceOf(
+          NotFoundException,
+        );
+        expect(prisma.post_votes.upsert).not.toHaveBeenCalled();
+      },
+    );
+
+    it('refuses a post that does not exist', async () => {
+      prisma.posts.findUnique.mockResolvedValue(null);
+
+      await expect(service.like(POST_ID, STRANGER)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+  });
+
+  describe('unlike', () => {
+    it("removes only the user's own like and answers with the new count", async () => {
+      prisma.posts.findUnique.mockResolvedValue({ status: 'published' });
+
+      await expect(service.unlike(POST_ID, STRANGER)).resolves.toEqual({
+        likes: 7,
+        liked: false,
+      });
+      expect(prisma.post_votes.deleteMany).toHaveBeenCalledWith({
+        where: { user_id: STRANGER, post_id: POST_ID },
+      });
+    });
+
+    it('refuses a post that is not published', async () => {
+      prisma.posts.findUnique.mockResolvedValue({ status: 'draft' });
+
+      await expect(service.unlike(POST_ID, STRANGER)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(prisma.post_votes.deleteMany).not.toHaveBeenCalled();
     });
   });
 });

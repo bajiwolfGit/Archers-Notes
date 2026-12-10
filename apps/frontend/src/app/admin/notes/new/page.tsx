@@ -9,9 +9,5 @@ import AdminLayout from "@/components/admin/admin-layout";
 import AdminNewNote from "@/components/admin/admin-new-note";
 
 export default function AdminNewNotePage() {
-    return (
-        <AdminLayout>
-            <AdminNewNote />
-        </AdminLayout>
-    );
+    return <AdminNewNote />;
 }

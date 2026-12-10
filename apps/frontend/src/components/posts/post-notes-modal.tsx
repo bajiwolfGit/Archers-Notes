@@ -34,7 +34,7 @@ import NotesEditor from "./notes-editor";
 import { usePosts, type Draft } from "@/context/posts-context";
 
 // Post data type used when publishing or updating a note.
-import type { Post } from "@/components/home/post-card";
+import type { Post, PostAttachment } from "@/components/home/post-card";
 
 /**
  * Properties passed from the layout to the note editor dialog.
@@ -87,7 +87,12 @@ export default function PostNotesModal({
     const [existingImages, setExistingImages] = useState<string[]>(
         editingPost?.images ?? []
     );
-    
+
+    // Previously published files (PDF, Word, ...) retained while editing a post.
+    const [existingFiles, setExistingFiles] = useState<PostAttachment[]>(
+        editingPost?.attachments ?? []
+    );
+
     // Incremented when clearing the form to reset the nested rich-text editor.
     const [resetKey, setResetKey] = useState(0);
 
@@ -222,13 +227,14 @@ export default function PostNotesModal({
         // Remove images from the text content
         images.forEach((image) => image.remove());
 
-        // Preserve existing images and add new ones
+        // Preserve existing images and files, and add new images
         const updatedPost: Post = {
             ...editingPost,
             title: title.trim(),
             course,
             content: container.innerHTML,
             images: [...existingImages, ...newImageUrls],
+            attachments: existingFiles,
         };
 
         await submit(() => updatePost(updatedPost, attachments));
@@ -308,6 +314,7 @@ export default function PostNotesModal({
         setContent("");
         setAttachments([]);
         setExistingImages([]);
+        setExistingFiles([]);
         setError("");
         setResetKey((previous) => previous + 1);
 
@@ -334,7 +341,8 @@ export default function PostNotesModal({
                 existingImages.length !== (editingPost.images?.length ?? 0) ||
                 existingImages.some(
                 (image, index) => image !== editingPost.images?.[index]
-            )
+            ) ||
+                existingFiles.length !== (editingPost.attachments?.length ?? 0)
             : title.trim() !== "" ||
                 course !== "" ||
                 content.replace(/<[^>]*>/g, "").trim() !== "" ||
@@ -510,7 +518,48 @@ export default function PostNotesModal({
                             </div>
                         </div>
                     )}
-                        
+
+                    {/* Existing Post Files: allow removal of previously attached PDFs and Office files. */}
+                    {isEditing && existingFiles.length > 0 && (
+                        <div className="space-y-3">
+                            <p className="text-sm font-medium text-gray-700">
+                                Existing Files
+                            </p>
+
+                            <ul className="space-y-2">
+                                {existingFiles.map((file) => (
+                                    <li
+                                        key={file.id}
+                                        className="flex items-center justify-between rounded border border-gray-200 bg-gray-50 px-3 py-2"
+                                    >
+                                        <div className="min-w-0">
+                                            <p className="truncate text-xs font-medium">
+                                                {file.name}
+                                            </p>
+
+                                            <p className="text-[10px] text-gray-500">
+                                                {file.label}
+                                            </p>
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setExistingFiles((previous) =>
+                                                    previous.filter((kept) => kept.id !== file.id)
+                                                );
+                                            }}
+                                            aria-label={`Remove ${file.name}`}
+                                            className="ml-3 text-xs text-red-500 hover:underline"
+                                        >
+                                            Remove
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+
                     {/* Attachments Summary */}
                     {attachments.length > 0 && (
                         <p className="text-xs text-gray-500">

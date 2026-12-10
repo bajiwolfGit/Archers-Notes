@@ -36,6 +36,10 @@ model comments {
   body           String
   is_anonymous   Boolean    @default(false)
   created_at     DateTime   @default(now()) @db.Timestamptz(6)
+  // Set by hand when the comment is edited (shown as "edited")
+  updated_at     DateTime?  @db.Timestamptz(6)
+  // Soft delete: the row stays so its replies and reports keep pointing to it
+  deleted_at     DateTime?  @db.Timestamptz(6)
   comments       comments?  @relation("commentsTocomments", fields: [parent_id], references: [comment_id], onDelete: Cascade, onUpdate: NoAction)
   other_comments comments[] @relation("commentsTocomments")
   posts          posts      @relation(fields: [post_id], references: [post_id], onDelete: Cascade, onUpdate: NoAction)
@@ -44,6 +48,17 @@ model comments {
 
   notifications notifications[]
   comment_votes comment_votes[]
+  comment_files comment_files[]
+}
+
+// Files attached to a comment. file_url is the file's public URL in the
+// Supabase "comment-files" bucket.
+model comment_files {
+  file_id    String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  comment_id String   @db.Uuid
+  file_url   String
+  file_type  String?  @db.VarChar(50)
+  comments   comments @relation(fields: [comment_id], references: [comment_id], onDelete: Cascade, onUpdate: NoAction)
 }
 
 model comment_votes {

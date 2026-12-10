@@ -5,39 +5,41 @@
  * Manages the comments section of a post in the Archer's Notes
  * application.
  *
- * Allows users to create comments, reply to existing comments,
- * like comments, collapse replies, share comments, report
- * comments, and preview attached images.
+ * Loads the post's comments from the backend and lets users
+ * comment, reply, edit and delete their own comments, like
+ * comments, collapse replies, share comments, report comments,
+ * and preview attached images.
  *
  * Features:
- * - Displays existing comments and their replies.
- * - Allows users to submit new comments with attachments.
- * - Supports liking and unliking comments.
+ * - Displays the post's comments and their replies.
+ * - Allows users to submit new comments with images and files.
  * - Supports replying to existing comments.
+ * - Supports editing and deleting your own comments and replies
+ *   (admins may delete any comment).
  * - Allows users to expand or collapse comment replies.
  * - Manages individual comment action menus.
  * - Closes comment menus when clicking outside.
  * - Supports sharing and reporting comments.
  * - Displays attached images in an image preview.
- * - Notifies the parent component when the comment count changes.
+ * - Tells the parent component how many comments there are.
  */
 
 "use client";
 
 // React hooks for managing component state and side effects.
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 // React mouse event type for handling image clicks.
 import type { MouseEvent as ReactMouseEvent } from "react";
 
-// Component responsible for displaying an individual comment.
-// Also imports the Comment type used to represent comment data.
+// Component responsible for displaying an individual comment,
+// and the Comment type used to represent comment data.
 import CommentItem, {
     type Comment,
 } from "@/components/posts/comment-item";
 
-// Component responsible for creating new comments.
-// Also imports the attachment type used by the comment editor.
+// Component responsible for creating new comments,
+// and the attachment type used by the comment editor.
 import CommentEditor, {
     type CommentAttachment,
 } from "@/components/posts/comment-editor";
@@ -45,97 +47,79 @@ import CommentEditor, {
 // Reusable component for previewing images.
 import ImagePreview from "@/components/ui/image-preview";
 
+// Backend calls for comments.
+import {
+    createComment,
+    deleteComment,
+    fetchComments,
+    toComment,
+    updateComment,
+    type ApiComment,
+} from "@/lib/comments-api";
+
+// Takes new images out of the editor's HTML so they can be uploaded.
+import { dataUrlToFile, splitImages } from "@/lib/editor-images";
+
 /**
  * PostCommentsProps Interface
  *
- * Defines the properties required by the PostComments component.
- *
+ * @property postId - ID of the post whose comments are shown.
+ * @property course - Course code shown under each commenter's name.
+ * @property mode - "admin" hides the comment editor and lets the
+ *                  viewer delete any comment.
  * @property onShare - Callback function for sharing a comment.
  *                     Receives the ID of the selected comment.
- *
  * @property onReport - Callback function for opening the
  *                      report interface.
- *
- * @property onCommentCountChange - Callback function that receives
- *                                  the difference between the current
- *                                  number of top-level comments and
- *                                  the initial number.
- *
+ * @property onCommentCountChange - Receives the number of comments
+ *                                  (replies included) once they load
+ *                                  and whenever it changes.
  * @property onOpenCommentMenu - Optional callback executed when
  *                               a comment menu is toggled.
  */
 interface PostCommentsProps {
+    postId: string;
+    course: string;
     mode?: "user" | "admin";
-    onShare: (commentId: number) => void;
+    onShare: (commentId: string) => void;
     onReport: () => void;
     onCommentCountChange: (count: number) => void;
     onOpenCommentMenu?: () => void;
 }
 
-/**
- * Initial Comments Data
- *
- * Contains predefined comments used to populate the
- * comments section when the component first renders.
- *
- * Each comment includes:
- * - A unique comment ID.
- * - Author information.
- * - HTML-formatted comment content.
- * - Relative posting time.
- * - Number of likes.
- * - An array of replies.
- *
- * Currently uses mock data rather than retrieving
- * comments from a backend or database.
- */
-const initialComments: Comment[] = [
-    {
-        id: 1,
-        name: "Carmy Berzatto",
-        authorId: 3,
-        course: "CCS Student",
-        text: "<p>Wow! Thank for this :)</p>",
-        time: "15 mins ago",
-        likes: 2,
-        replies: [
-            {
-                id: 2,
-                authorId: 4,
-                name: "Alan Smith",
-                course: "CCS Student",
-                text: "<p>You're welcome!</p>",
-                time: "2 mins ago",
-                likes: 0,
-                replies: [],
-            },
-        ],
-    },
-];
+/** Number of comments shown, replies included, deleted ones left out. */
+function countComments(comments: Comment[]): number {
+    return comments.reduce(
+        (total, comment) =>
+            total + (comment.deleted ? 0 : 1) + comment.replies.length,
+        0
+    );
+}
+
+/** Escapes a plain-text reply and wraps it in a paragraph. */
+function replyHtml(text: string): string {
+    return `<p>${text
+        .trim()
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")}</p>`;
+}
 
 /**
  * PostComments Component
  *
  * Displays and manages the comments section of a post.
  *
- * Maintains local state for comments, liked comments,
- * active replies, collapsed replies, open action menus,
- * and image previews.
- *
  * Delegates individual comment rendering to CommentItem
- * and comment creation to CommentEditor.
+ * and comment creation to CommentEditor. After each change
+ * the comments are loaded again, so what is shown is always
+ * what was saved.
  *
- * Communicates sharing, reporting, and comment count
- * changes to the parent component through callbacks.
- *
- * @param onShare - Function called when sharing a comment.
- * @param onReport - Function called when reporting a comment.
- * @param onCommentCountChange - Function called when the number
- *                               of top-level comments changes.
- * @param onOpenCommentMenu - Optional callback for comment menus.
  * @returns The interactive comments section of a post.
  */
 export default function PostComments({
+    postId,
+    course,
     mode = "user",
     onShare,
     onReport,
@@ -145,108 +129,97 @@ export default function PostComments({
 
     const isAdmin = mode === "admin";
 
-    /**
-     * Comments State
-     *
-     * Stores the current list of top-level comments,
-     * including their nested replies and attachments.
-     *
-     * Initially populated using the mock comments data.
-     */
-    const [comments, setComments] = useState<Comment[]>(initialComments);
+    // The post's comments, as last loaded from the backend.
+    const [comments, setComments] = useState<Comment[]>([]);
 
-    /**
-     * Liked Comments State
-     *
-     * Stores the IDs of comments liked by the current user.
-     *
-     * A Set is used to efficiently check whether a
-     * comment has been liked.
-     *
-     * Initially contains no liked comment IDs.
-     */
-    const [likedComments, setLikedComments] = useState<Set<number>>(
-        () => new Set()
-    );
+    // Set when the comments could not be loaded.
+    const [loadError, setLoadError] = useState<string | null>(null);
 
-    /**
-     * Reply State
-     *
-     * replyingTo:
-     * Stores the ID of the comment currently being replied to.
-     * A null value indicates that no reply editor is active.
-     *
-     * replyText:
-     * Stores the text entered into the active reply editor.
-     */
-    const [replyingTo, setReplyingTo] = useState<number | null>(null);
+    // The comment whose reply input is open, and the text typed into it.
+    const [replyingTo, setReplyingTo] = useState<string | null>(null);
     const [replyText, setReplyText] = useState("");
 
-    /**
-     * Collapsed Replies State
-     *
-     * Stores the IDs of comments whose replies
-     * are currently collapsed.
-     *
-     * Uses a Set to track multiple collapsed
-     * comment threads independently.
-     */
-    const [collapsedReplies, setCollapsedReplies] = useState<Set<number>>(
+    // Comments whose replies are collapsed.
+    const [collapsedReplies, setCollapsedReplies] = useState<Set<string>>(
         () => new Set()
     );
 
-    /**
-     * Open Comment Menu State
-     *
-     * Stores the ID of the comment whose action
-     * menu is currently open.
-     *
-     * A null value indicates that all comment
-     * action menus are closed.
-     */
-    const [openCommentMenu, setOpenCommentMenu] = useState<number | null>(
+    // The comment whose action menu is open, if any.
+    const [openCommentMenu, setOpenCommentMenu] = useState<string | null>(
         null
     );
 
-    /**
-     * Comment Image Preview State
-     *
-     * Stores the information required to display
-     * an image preview.
-     *
-     * images:
-     * Array of image URLs available in the preview.
-     *
-     * initialIndex:
-     * Index of the image initially displayed.
-     *
-     * A null value indicates that the image
-     * preview is currently closed.
-     */
+    // Images shown in the preview, and which one opens first.
     const [commentImagePreview, setCommentImagePreview] = useState<{
         images: string[];
         initialIndex: number;
     } | null>(null);
 
     /**
-     * Comment Count Effect
+     * showComments
      *
-     * Notifies the parent component whenever the
-     * comments array changes.
+     * Shows freshly loaded comments and reports how many there are.
+     */
+    const showComments = useCallback(
+        (apiComments: ApiComment[]) => {
+            const loaded = apiComments.map((comment) =>
+                toComment(comment, course)
+            );
+
+            setComments(loaded);
+            setLoadError(null);
+            onCommentCountChange(countComments(loaded));
+        },
+        [course, onCommentCountChange]
+    );
+
+    /** Loads the comments again after a change. */
+    async function loadComments() {
+        try {
+            showComments(await fetchComments(postId));
+        } catch (error) {
+            console.error("Failed to load comments:", error);
+            setLoadError("Comments could not be loaded.");
+        }
+    }
+
+    /**
+     * Initial Load Effect
      *
-     * Calculates the difference between the current
-     * number of top-level comments and the initial
-     * number of top-level comments.
-     *
-     * This allows the parent component to update
-     * its displayed comment count.
-     *
-     * Note:
-     * Nested replies are not included in this calculation.
+     * Loads the comments, then scrolls to a shared comment
+     * (#comment-<id> in the URL) once it is on the page.
      */
     useEffect(() => {
-        onCommentCountChange(comments.length - initialComments.length);
-    }, [comments, onCommentCountChange]);
+        let isCurrent = true;
+
+        fetchComments(postId)
+            .then((apiComments) => {
+                if (!isCurrent) return;
+
+                showComments(apiComments);
+
+                const hash = window.location.hash;
+
+                if (hash.startsWith("#comment-")) {
+                    // Wait for the comments to be drawn first
+                    requestAnimationFrame(() =>
+                        document
+                            .getElementById(hash.slice(1))
+                            ?.scrollIntoView({ behavior: "smooth" })
+                    );
+                }
+            })
+            .catch((error) => {
+                if (!isCurrent) return;
+
+                console.error("Failed to load comments:", error);
+                setLoadError("Comments could not be loaded.");
+            });
+
+        return () => {
+            isCurrent = false;
+        };
+    }, [postId, showComments]);
 
     /**
      * Click Outside Effect
@@ -296,129 +269,130 @@ export default function PostComments({
     /**
      * handleComment
      *
-     * Creates a new top-level comment using the
-     * submitted HTML content and attachments.
+     * Saves a new top-level comment. Images in the editor's HTML
+     * and attached documents are uploaded as files.
      *
-     * Generates a timestamp-based ID and assigns
-     * mock information for the current user.
-     *
-     * The new comment is appended to the
-     * existing comments array.
-     *
-     * @param html - HTML-formatted comment content.
-     * @param attachments - Files attached to the comment.
-     * @returns void
+     * @returns true when it was saved, so the editor can be cleared.
      */
-    function handleComment(
+    async function handleComment(
         html: string,
         attachments: CommentAttachment[]
-    ) {
-        setComments((previous) => [
-            ...previous,
-            {
-                id: Date.now(),
-                authorId: 1,
-                name: "You",
-                course: "CCS Student",
-                text: html,
-                time: "Just now",
-                likes: 0,
-                replies: [],
-                attachments,
-            },
-        ]);
-    }
+    ): Promise<boolean> {
+        const { body, images } = splitImages(html, []);
 
-    /**
-     * handleLikeComment
-     *
-     * Toggles the current user's liked state
-     * for a specific comment.
-     *
-     * If the comment ID already exists in the
-     * likedComments Set, it is removed.
-     *
-     * Otherwise, the comment ID is added.
-     *
-     * A new Set is created to ensure React
-     * detects the state update.
-     *
-     * @param commentId - ID of the comment being liked or unliked.
-     * @returns void
-     */
-    function handleLikeComment(commentId: number) {
-        setLikedComments((previous) => {
+        try {
+            await createComment(postId, {
+                body,
+                files: [
+                    ...images.map(dataUrlToFile),
+                    ...attachments.map((attachment) => attachment.file),
+                ],
+            });
+        } catch (error) {
+            alert(error instanceof Error ? error.message : "Could not post your comment.");
+            return false;
+        }
 
-            // Create a new Set to avoid mutating existing state.
-            const updated = new Set(previous);
-
-            // Toggle whether the comment is liked.
-            if (updated.has(commentId)) {
-                updated.delete(commentId);
-            } else {
-                updated.add(commentId);
-            }
-
-            return updated;
-        });
+        await loadComments();
+        return true;
     }
 
     /**
      * handleReply
      *
-     * Adds a reply to an existing top-level comment.
-     *
-     * Prevents empty or whitespace-only replies
-     * from being submitted.
-     *
-     * Searches for the matching comment ID and
-     * appends a new reply to its replies array.
-     *
-     * The submitted reply text is escaped before
-     * being wrapped in an HTML paragraph.
-     *
-     * This prevents user-entered HTML characters
-     * from being interpreted as HTML markup.
-     *
-     * @param commentId - ID of the comment receiving the reply.
-     * @param text - Plain-text content of the reply.
-     * @returns void
+     * Saves a plain-text reply to a top-level comment.
+     * The text is escaped so it is never read as HTML.
      */
-    function handleReply(commentId: number, text: string) {
-
-        // Prevent empty or whitespace-only replies.
+    async function handleReply(commentId: string, text: string) {
         if (!text.trim()) return;
 
-        // Update the matching top-level comment.
-        setComments((previous) =>
-            previous.map((comment) => {
+        try {
+            await createComment(postId, {
+                body: replyHtml(text),
+                parent_id: commentId,
+            });
+        } catch (error) {
+            alert(error instanceof Error ? error.message : "Could not post your reply.");
+            return;
+        }
 
-                // Leave unrelated comments unchanged.
-                if (comment.id !== commentId) return comment;
+        setReplyText("");
+        setReplyingTo(null);
+        await loadComments();
+    }
 
-                return {
-                    ...comment,
-                    
-                    replies: [
-                        ...comment.replies,
-                        {
-                            id: Date.now(),
-                            authorId: 1,
-                            name: "You",
-                            course: "CCS Student",
-                            text: `<p>${text
-                                .trim()
-                                .replaceAll("&", "&amp;")
-                                .replaceAll("<", "&lt;")
-                                .replaceAll(">", "&gt;")}</p>`,
-                            time: "Just now",
-                            likes: 0,
-                            replies: [],
-                        },
-                    ],
-                };
-            })
-        );
+    /**
+     * handleEdit
+     *
+     * Saves an edited comment. New images and documents are uploaded;
+     * stored images taken out in the editor, and documents removed from
+     * the list, are removed from the comment.
+     *
+     * @returns true when it was saved.
+     */
+    async function handleEdit(
+        comment: Comment,
+        html: string,
+        newFiles: File[],
+        keptAttachmentIds: string[]
+    ): Promise<boolean> {
+        const storedUrls = comment.images.map((image) => image.url);
+        const { body, images } = splitImages(html, storedUrls);
+
+        try {
+            await updateComment(comment.id, {
+                body,
+                files: [
+                    ...images
+                        .filter((image) => image.startsWith("data:"))
+                        .map(dataUrlToFile),
+                    ...newFiles,
+                ],
+                remove_file_ids: [
+                    ...comment.images
+                        .filter((image) => !images.includes(image.url))
+                        .map((image) => image.id),
+                    ...comment.attachments
+                        .filter((file) => !keptAttachmentIds.includes(file.id))
+                        .map((file) => file.id),
+                ],
+            });
+        } catch (error) {
+            alert(error instanceof Error ? error.message : "Could not save your comment.");
+            return false;
+        }
+
+        await loadComments();
+        return true;
+    }
+
+    /** Saves an edited plain-text reply. */
+    async function handleEditReply(reply: Comment, text: string) {
+        try {
+            await updateComment(reply.id, { body: replyHtml(text) });
+        } catch (error) {
+            alert(error instanceof Error ? error.message : "Could not save your reply.");
+            return false;
+        }
+
+        await loadComments();
+        return true;
+    }
+
+    /** Deletes a comment or reply after the user confirms. */
+    async function handleDelete(comment: Comment) {
+        if (!window.confirm("Delete this comment? This cannot be undone.")) {
+            return;
+        }
+
+        try {
+            await deleteComment(comment.id);
+        } catch (error) {
+            alert(error instanceof Error ? error.message : "Could not delete the comment.");
+            return;
+        }
+
+        await loadComments();
     }
 
     /**
@@ -435,7 +409,7 @@ export default function PostComments({
      * @param commentId - ID of the comment whose replies are toggled.
      * @returns void
      */
-    function toggleReplies(commentId: number) {
+    function toggleReplies(commentId: string) {
         setCollapsedReplies((previous) => {
 
             // Create a new Set to preserve state immutability.
@@ -507,6 +481,11 @@ export default function PostComments({
                 <CommentEditor onSubmit={handleComment} />
             )}
 
+            {/* Shown when the comments could not be loaded. */}
+            {loadError && (
+                <p className="mt-6 text-xs text-gray-500">{loadError}</p>
+            )}
+
             {/*
              * Comments List:
              * Displays all top-level comments.
@@ -523,8 +502,8 @@ export default function PostComments({
                         // Current comment data.
                         comment={item}
 
-                        // Whether the current user has liked this comment.
-                        isLiked={likedComments.has(item.id)}
+                        // Admins may delete any comment.
+                        isAdmin={isAdmin}
 
                         // Whether this comment's replies are collapsed.
                         isCollapsed={collapsedReplies.has(item.id)}
@@ -537,9 +516,6 @@ export default function PostComments({
 
                         // Whether this comment's action menu is open.
                         isMenuOpen={openCommentMenu === item.id}
-
-                        // Toggle the comment's liked state.
-                        onLike={handleLikeComment}
 
                         // Open or close the reply editor for this comment.
                         onToggleReply={(commentId) => {
@@ -554,11 +530,9 @@ export default function PostComments({
                         // Update the current reply text.
                         onReplyTextChange={setReplyText}
 
-                        // Submit a reply and reset the reply editor.
+                        // Save a reply; the input is reset once it is saved.
                         onSubmitReply={(commentId) => {
                             handleReply(commentId, replyText);
-                            setReplyText("");
-                            setReplyingTo(null);
                         }}
 
                         // Forward comment sharing to the parent component.
@@ -578,6 +552,12 @@ export default function PostComments({
                             setOpenCommentMenu(null);
                             onReport();
                         }}
+
+                        // Save or delete the comment and its replies.
+                        onEdit={handleEdit}
+                        onDelete={handleDelete}
+                        onEditReply={handleEditReply}
+                        onDeleteReply={handleDelete}
 
                         // Open the image preview when an image is clicked.
                         onImageClick={handleCommentImageClick}

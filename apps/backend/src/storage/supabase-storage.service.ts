@@ -8,19 +8,40 @@ export type ImageType = 'avatar' | 'cover';
 // Bucket that holds the files attached to posts (notes)
 export const POST_FILES_BUCKET = 'post-files';
 
-// Where a file in the post-files bucket lives, given its public URL.
+// Bucket that holds the files attached to comments
+export const COMMENT_FILES_BUCKET = 'comment-files';
+
+export type FilesBucket = typeof POST_FILES_BUCKET | typeof COMMENT_FILES_BUCKET;
+
+// A checked file and the path it should be stored at
+export interface FileUpload {
+  path: string;
+  data: Buffer;
+  contentType: string;
+}
+
+// Where a file in the given bucket lives, given its public URL.
 // Returns null for any other URL, such as an older file that was saved
 // in the database as a base64 data URL.
-export function postFilePathFromUrl(
+export function bucketFilePathFromUrl(
   url: string,
   supabaseOrigin: string,
+  bucket: FilesBucket,
 ): string | null {
-  const prefix = `${supabaseOrigin}/storage/v1/object/public/${POST_FILES_BUCKET}/`;
+  const prefix = `${supabaseOrigin}/storage/v1/object/public/${bucket}/`;
 
   if (!url.startsWith(prefix)) return null;
 
   const path = decodeURIComponent(url.slice(prefix.length));
   return path === '' ? null : path;
+}
+
+// Same as bucketFilePathFromUrl, for the post-files bucket
+export function postFilePathFromUrl(
+  url: string,
+  supabaseOrigin: string,
+): string | null {
+  return bucketFilePathFromUrl(url, supabaseOrigin, POST_FILES_BUCKET);
 }
 
 @Injectable()
@@ -110,13 +131,65 @@ export class SupabaseStorageService {
 
   // Uploads one file attached to a post and returns its public URL.
   // The file's type and size are checked by the posts module beforehand.
-  async uploadPostFile(
+  uploadPostFile(
+    filePath: string,
+    data: Buffer,
+    contentType: string,
+  ): Promise<string> {
+    return this.uploadFile(POST_FILES_BUCKET, filePath, data, contentType);
+  }
+
+  // Deletes post files by their public URLs. URLs outside the bucket are
+  // skipped. A failure is logged rather than thrown: by the time this runs
+  // the database is already correct, and a leftover file only takes space.
+  removePostFiles(urls: string[]): Promise<void> {
+    return this.removeFiles(POST_FILES_BUCKET, urls);
+  }
+
+  // Uploads the files attached to a comment and returns their public URLs,
+  // in the same order. If any upload fails, the ones that succeeded are
+  // deleted again and the error is passed on.
+  async uploadCommentFiles(files: FileUpload[]): Promise<string[]> {
+    const results = await Promise.allSettled(
+      files.map((file) =>
+        this.uploadFile(
+          COMMENT_FILES_BUCKET,
+          file.path,
+          file.data,
+          file.contentType,
+        ),
+      ),
+    );
+
+    const failure = results.find((result) => result.status === 'rejected');
+
+    if (failure) {
+      await this.removeCommentFiles(
+        results.flatMap((result) =>
+          result.status === 'fulfilled' ? [result.value] : [],
+        ),
+      );
+      throw failure.reason;
+    }
+
+    return results.map(
+      (result) => (result as PromiseFulfilledResult<string>).value,
+    );
+  }
+
+  // Deletes comment files by their public URLs, like removePostFiles
+  removeCommentFiles(urls: string[]): Promise<void> {
+    return this.removeFiles(COMMENT_FILES_BUCKET, urls);
+  }
+
+  private async uploadFile(
+    bucket: FilesBucket,
     filePath: string,
     data: Buffer,
     contentType: string,
   ): Promise<string> {
     const { error } = await this.supabase.storage
-      .from(POST_FILES_BUCKET)
+      .from(bucket)
       .upload(filePath, data, {
         contentType,
         cacheControl: '3600',
@@ -128,23 +201,18 @@ export class SupabaseStorageService {
       throw new InternalServerErrorException('File upload failed.');
     }
 
-    return this.supabase.storage.from(POST_FILES_BUCKET).getPublicUrl(filePath)
-      .data.publicUrl;
+    return this.supabase.storage.from(bucket).getPublicUrl(filePath).data
+      .publicUrl;
   }
 
-  // Deletes post files by their public URLs. URLs outside the bucket are
-  // skipped. A failure is logged rather than thrown: by the time this runs
-  // the database is already correct, and a leftover file only takes space.
-  async removePostFiles(urls: string[]): Promise<void> {
+  private async removeFiles(bucket: FilesBucket, urls: string[]) {
     const paths = urls
-      .map((url) => postFilePathFromUrl(url, this.supabaseOrigin))
+      .map((url) => bucketFilePathFromUrl(url, this.supabaseOrigin, bucket))
       .filter((path): path is string => path !== null);
 
     if (paths.length === 0) return;
 
-    const { error } = await this.supabase.storage
-      .from(POST_FILES_BUCKET)
-      .remove(paths);
+    const { error } = await this.supabase.storage.from(bucket).remove(paths);
 
     if (error) {
       console.error('Supabase delete error:', error);

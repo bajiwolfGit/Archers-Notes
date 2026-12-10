@@ -27,6 +27,7 @@ import {
     type ApiPost,
     type Draft,
 } from "@/lib/posts-api";
+import { dataUrlToFile, splitImages } from "@/lib/editor-images";
 import { fetchAdminNote } from "@/lib/admin-api";
 
 // Draft Interface
@@ -78,6 +79,9 @@ interface SaveInput {
     images: string[];
     // Documents picked with the editor's "Attach file" button
     attachments: File[];
+    // IDs of the documents (PDF, Word, ...) the post already has that should
+    // stay. Left out to keep all of them.
+    keptFileIds?: string[];
     // Left out when editing a post, so its status stays as it is
     status?: "draft" | "published";
 }
@@ -95,53 +99,6 @@ async function loadPostForEdit(postId: string): Promise<ApiPost> {
     }
 }
 
-// File extensions for images pasted into the editor
-const IMAGE_EXTENSIONS: Record<string, string> = {
-    "image/jpeg": "jpg",
-    "image/png": "png",
-    "image/webp": "webp",
-    "image/gif": "gif",
-};
-
-// The editor embeds new images as data URLs; this turns one back into a
-// file so it can be uploaded to the bucket
-function dataUrlToFile(dataUrl: string, index: number): File {
-    const comma = dataUrl.indexOf(",");
-    // Everything between "data:" and the comma, e.g. "image/png;base64"
-    const [mimeType, ...parameters] = dataUrl.slice(5, comma).split(";");
-    const content = dataUrl.slice(comma + 1);
-
-    const bytes = parameters.includes("base64")
-        ? Uint8Array.from(atob(content), (char) => char.charCodeAt(0))
-        : new TextEncoder().encode(decodeURIComponent(content));
-
-    const extension = IMAGE_EXTENSIONS[mimeType] ?? "bin";
-
-    return new File([bytes], `image-${index + 1}.${extension}`, {
-        type: mimeType,
-    });
-}
-
-// Take the post's images out of its HTML. These are new images (data URLs)
-// and images it already has: a draft reopens in the editor with its stored
-// images placed back inside the text.
-function splitImages(content: string, storedUrls: string[]) {
-    const container = document.createElement("div");
-    container.innerHTML = content;
-
-    const imageElements = Array.from(container.querySelectorAll("img")).filter(
-        (image) => {
-            const src = image.getAttribute("src") ?? "";
-            return src.startsWith("data:") || storedUrls.includes(src);
-        }
-    );
-
-    const images = imageElements.map((image) => image.getAttribute("src")!);
-
-    imageElements.forEach((image) => image.remove());
-
-    return { body: container.innerHTML, images };
-}
 
 export function PostsProvider({
     children,
@@ -259,6 +216,8 @@ export function PostsProvider({
 
         const storedImages = existing?.files.filter(isImageFile) ?? [];
         const storedUrls = storedImages.map((file) => file.file_url);
+        const storedDocuments =
+            existing?.files.filter((file) => !isImageFile(file)) ?? [];
 
         // Images still inside the HTML (a draft's) count as images too
         const { body, images: embeddedImages } = splitImages(
@@ -291,11 +250,19 @@ export function PostsProvider({
                 body,
                 status: input.status,
                 files,
-                // Stored images that were taken out in the editor; documents
-                // are left alone
-                remove_file_ids: storedImages
-                    .filter((file) => !images.includes(file.file_url))
-                    .map((file) => file.file_id),
+                // Stored images taken out in the editor, and stored documents
+                // removed from the "Existing Files" list
+                remove_file_ids: [
+                    ...storedImages.filter(
+                        (file) => !images.includes(file.file_url)
+                    ),
+                    ...(input.keptFileIds === undefined
+                        ? []
+                        : storedDocuments.filter(
+                              (file) =>
+                                  !input.keptFileIds!.includes(file.file_id)
+                          )),
+                ].map((file) => file.file_id),
             });
         }
 
@@ -343,6 +310,7 @@ export function PostsProvider({
             content: updatedPost.content,
             images: updatedPost.images ?? [],
             attachments,
+            keptFileIds: updatedPost.attachments?.map((file) => file.id),
         });
     }
 
