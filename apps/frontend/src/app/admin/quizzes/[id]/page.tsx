@@ -22,9 +22,5 @@ export default async function AdminQuizPage({
 }: AdminQuizPageProps) {
     const { id } = await params;
 
-    return (
-        <AdminLayout>
-            <AdminQuizPreview quizId={Number(id)} />
-        </AdminLayout>
-    );
+    return  <AdminQuizPreview quizId={Number(id)} />;
 }

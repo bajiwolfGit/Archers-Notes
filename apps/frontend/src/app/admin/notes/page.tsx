@@ -14,9 +14,5 @@ import AdminLayout from "@/components/admin/admin-layout";
 import AdminNotesDirectory from "@/components/admin/admin-notes-directory";
 
 export default function AdminNotesPage() {
-    return (
-        <AdminLayout>
-            <AdminNotesDirectory />
-        </AdminLayout>
-    );
+    return <AdminNotesDirectory />;
 }

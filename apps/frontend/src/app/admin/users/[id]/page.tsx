@@ -10,9 +10,5 @@ export default async function AdminUserPage({
 }: AdminUserPageProps) {
     const { id } = await params;
 
-    return (
-        <AdminLayout>
-            <AdminUserProfile userId={Number(id)} />
-        </AdminLayout>
-    );
+    return <AdminUserProfile userId={Number(id)} />;
 }

@@ -14,9 +14,5 @@ import AdminLayout from "@/components/admin/admin-layout";
 import AdminQuizzesDirectory from "@/components/admin/admin-quizzes-directory";
 
 export default function AdminQuizzesPage() {
-    return (
-        <AdminLayout>
-            <AdminQuizzesDirectory />
-        </AdminLayout>
-    );
+    return <AdminQuizzesDirectory />;
 }
