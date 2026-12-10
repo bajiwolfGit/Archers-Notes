@@ -26,6 +26,12 @@ const adapter = new PrismaPg({
 
 const prisma = new PrismaClient({ adapter });
 
+// Whitelisted admin emails
+const adminEmails = (process.env.ADMIN_EMAILS || "")
+  .split(",")
+  .map((email) => email.trim().toLowerCase())
+  .filter(Boolean);
+
 
 /**
  * Generate a username from the user's name.
@@ -139,10 +145,15 @@ export const auth = betterAuth({
 
           const username = await generateUniqueUsername(user.name);
 
+          const email = user.email.trim().toLowerCase();
+
+          const role = adminEmails.includes(email) ? "admin" : undefined;
+
           return {
             data: {
               ...user,
               username,
+              ...(role ? { role } : {}),
             },
           };
         },
@@ -153,6 +164,41 @@ export const auth = betterAuth({
 
   user: {
     modelName: "users",
+
+    validateUserInfo: async ({ user, source }) => {
+      if (source.oauth?.providerId !== "google") {
+        return;
+      }
+
+      const email = user.email?.trim().toLowerCase();
+
+      const isDlsuEmail = email?.endsWith("@dlsu.edu.ph");
+      const isAdminEmail = adminEmails.includes(email ?? "");
+
+      if (
+        user.emailVerified !== true ||
+        (!isDlsuEmail && !isAdminEmail)
+      ) {
+        return {
+          error: "email_not_allowed",
+          errorDescription:
+            "Your email is not authorized to access Archer's Notes.",
+        };
+      }
+
+      // Promote an existing whitelisted account.
+      if (isAdminEmail && email) {
+        await prisma.users.updateMany({
+          where: {
+            gmail: email,
+            role: "student",
+          },
+          data: {
+            role: "admin",
+          },
+        });
+      }
+    },
 
     fields: {
       email: "gmail",
@@ -168,6 +214,12 @@ export const auth = betterAuth({
     */
     additionalFields: {
       username: {
+        type: "string",
+        required: false,
+        input: false,
+      },
+
+      role: {
         type: "string",
         required: false,
         input: false,
