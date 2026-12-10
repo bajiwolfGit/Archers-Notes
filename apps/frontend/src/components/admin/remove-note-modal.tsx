@@ -34,7 +34,7 @@ export interface RemovalDetails {
 interface RemoveNoteModalProps {
     isOpen: boolean;
     onClose: () => void;
-    onConfirm: (details: RemovalDetails) => void;
+    onConfirm: (details: RemovalDetails) => void | Promise<void>;
     noteTitle: string;
     authorName?: string;
     likes?: number;
@@ -57,10 +57,13 @@ export default function RemoveNoteModal({
         useState<RemovalMode>("hide");
 
     const [reason, setReason] = useState("");
-    const [notifyAuthor, setNotifyAuthor] = useState(true);
-    const [closeReports, setCloseReports] = useState(false);
+    // Author notifications are not stored yet, so this stays off.
+    const notifyAuthor = false;
+    const [closeReports, setCloseReports] = useState(true);
     const [confirmation, setConfirmation] = useState("");
     const [attempted, setAttempted] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
 
     useEffect(() => {
         setMounted(true);
@@ -90,17 +93,18 @@ export default function RemoveNoteModal({
         setRemoved(false);
         setRemovalMode("hide");
         setReason("");
-        setNotifyAuthor(true);
-        setCloseReports(false);
+        
+        setCloseReports(true);
         setConfirmation("");
         setAttempted(false);
+        setError("");
         onClose();
     }
 
-    function handleRemove() {
+    async function handleRemove() {
         setAttempted(true);
 
-        if (!reason.trim()) return;
+        if (!reason.trim() || busy) return;
 
         if (
             removalMode === "delete" &&
@@ -109,14 +113,24 @@ export default function RemoveNoteModal({
             return;
         }
 
-        onConfirm({
-            mode: removalMode,
-            reason: reason.trim(),
-            notifyAuthor,
-            closeReports,
-        });
+        setBusy(true);
+        setError("");
 
-        setRemoved(true);
+        try {
+            await onConfirm({
+                mode: removalMode,
+                reason: reason.trim(),
+                notifyAuthor,
+                closeReports,
+            });
+            setRemoved(true);
+        } catch (err) {
+            setError(
+                err instanceof Error ? err.message : "Could not remove the note."
+            );
+        } finally {
+            setBusy(false);
+        }
     }
 
     if (!mounted || !isOpen) return null;
@@ -276,20 +290,7 @@ export default function RemoveNoteModal({
 
                         {/* Additional Actions */}
                         <div className="flex flex-wrap gap-2">
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    setNotifyAuthor((previous) => !previous)
-                                }
-                                aria-pressed={notifyAuthor}
-                                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-                                    notifyAuthor
-                                        ? "bg-[#00A651] text-white"
-                                        : "bg-gray-100 text-[#303a36] hover:bg-gray-200"
-                                }`}
-                            >
-                                Notify author
-                            </button>
+                            
 
                             <button
                                 type="button"
@@ -345,6 +346,12 @@ export default function RemoveNoteModal({
                             </div>
                         )}
 
+                        {error && (
+                            <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-600">
+                                {error}
+                            </p>
+                        )}
+
                         {/* Footer Actions */}
                         <div className="flex justify-end gap-3 pt-2">
                             <button
@@ -358,9 +365,10 @@ export default function RemoveNoteModal({
                             <button
                                 type="button"
                                 onClick={handleRemove}
-                                className="rounded-full bg-red-600 px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-red-700"
+                                disabled={busy}
+                                className="rounded-full bg-red-600 px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-50"
                             >
-                                Remove Note
+                                {busy ? "Saving..." : "Remove Note"}
                             </button>
                         </div>
                     </div>

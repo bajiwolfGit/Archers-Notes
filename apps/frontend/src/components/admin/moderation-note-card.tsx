@@ -34,7 +34,7 @@ export type ModerationStatus =
  * Defines the information displayed in each note card.
  */
 export interface ModerationNote {
-    id: number;
+    id: string;
     author: string;
     course: string;
     time: string;
@@ -53,9 +53,9 @@ export interface ModerationNote {
  */
 interface ModerationNoteCardProps {
     note: ModerationNote;
-    onApprove: (id: number) => void;
-    onHide: (id: number) => void;
-    onRemove: (id: number) => void;
+    onApprove: (id: string) => void;
+    onHide: (id: string) => void;
+    onRemove: (id: string) => void;
 }
 
 /**

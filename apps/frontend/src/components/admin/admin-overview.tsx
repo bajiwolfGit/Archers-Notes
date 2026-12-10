@@ -1,22 +1,22 @@
-
 /**
  * File: components/admin/admin-overview.tsx
  *
  * Description:
- * Displays the Admin Dashboard's moderation overview.
- *
- * Features:
- * - Displays moderation statistics.
- * - Displays the moderation feed.
- * - Displays the report queue.
- * - Uses responsive layout styling.
+ * Displays the Admin Dashboard's moderation overview: statistics,
+ * the moderation feed and the report queue.
  */
+
+"use client";
 
 import ModerationStats from "./moderation-stats";
 import ModerationFeed from "./moderation-feed";
 import ReportQueue from "./report-queue";
 
+import { useAdmin } from "@/context/admin-context";
+
 export default function AdminOverview() {
+    const { stats } = useAdmin();
+
     return (
         <div className="w-full px-6 py-6">
 
@@ -33,17 +33,17 @@ export default function AdminOverview() {
 
                     {/* Moderation Statistics */}
                     <ModerationStats
-                        openReports={14}
-                        notesPostedToday={12}
-                        newUsers={20}
-                        suspendedAccounts={2}
+                        flaggedNotes={stats?.flaggedNotes ?? 0}
+                        notesPostedToday={stats?.notesPostedToday ?? 0}
+                        pendingCourses={stats?.pendingCourses ?? 0}
+                        newUsers={stats?.newUsers ?? 0}
                     />
 
                     {/* Moderation Feed */}
                     <ModerationFeed />
                 </div>
 
-                {/* Report Queue */}
+                {/* Courses waiting for verification */}
                 <div className="min-w-0">
                     <ReportQueue />
                 </div>

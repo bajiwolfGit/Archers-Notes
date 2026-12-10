@@ -7,23 +7,23 @@
  */
 
 interface ModerationStatsProps {
-    openReports: number;
+    flaggedNotes: number;
     notesPostedToday: number;
+    pendingCourses: number;
     newUsers: number;
-    suspendedAccounts: number;
 }
 
 export default function ModerationStats({
-    openReports,
+    flaggedNotes,
     notesPostedToday,
+    pendingCourses,
     newUsers,
-    suspendedAccounts,
 }: ModerationStatsProps) {
     const stats = [
-        { label: "Open reports", value: openReports },
+        { label: "Flagged notes", value: flaggedNotes },
         { label: "Notes posted today", value: notesPostedToday },
+        { label: "Courses to verify", value: pendingCourses },
         { label: "New users, 7 days", value: newUsers },
-        { label: "Suspended Accounts", value: suspendedAccounts },
     ];
 
     return (

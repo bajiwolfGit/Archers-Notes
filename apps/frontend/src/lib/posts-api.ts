@@ -119,7 +119,7 @@ export interface Draft {
  * Sends a request to the backend with the login cookie attached and returns
  * the parsed JSON. Throws an Error carrying the backend's message otherwise.
  */
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const response = await fetch(`${API_URL}${path}`, {
         ...init,
         credentials: "include",

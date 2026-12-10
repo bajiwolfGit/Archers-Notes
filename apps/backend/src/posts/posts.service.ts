@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, post_status } from '../generated/prisma/client.js';
+import { Prisma, post_status, user_role } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SupabaseStorageService } from '../storage/supabase-storage.service.js';
 import { CreatePostDto, USER_STATUSES } from './dto/create-post.dto.js';
@@ -31,7 +31,7 @@ interface StoredFile {
 }
 
 // Everything the API returns about a post
-const postSelect = {
+export const postSelect = {
   post_id: true,
   header: true,
   body: true,
@@ -52,7 +52,7 @@ const postSelect = {
 type PostRow = Prisma.postsGetPayload<{ select: typeof postSelect }>;
 
 // Renames the Prisma relation fields to what they mean for a post
-function toPostResponse(row: PostRow) {
+export function toPostResponse(row: PostRow) {
   const { courses, users, post_files, _count, ...post } = row;
 
   return {
@@ -194,8 +194,11 @@ export class PostsService {
   ) {
     const existing = await this.findOwnedPost(postId, userId);
 
-    const statusChanges =
-      dto.status !== undefined && dto.status !== existing.status;
+    // An admin editing someone else's note changes its content only; the
+    // note's status is changed through /admin/notes/:id/status.
+    const status = existing.asAdmin ? undefined : dto.status;
+
+    const statusChanges = status !== undefined && status !== existing.status;
 
     if (statusChanges && !isUserStatus(existing.status)) {
       throw new BadRequestException(
@@ -204,7 +207,7 @@ export class PostsService {
     }
 
     this.ensurePublishable(
-      dto.status ?? existing.status,
+      status ?? existing.status,
       dto.header ?? existing.header,
     );
 
@@ -232,6 +235,9 @@ export class PostsService {
 
     const now = new Date();
     const isBeingPublished =
+      statusChanges && status === post_status.published;
+    const addFiles = dto.add_files ?? [];
+    const removeFileIds = dto.remove_file_ids ?? [];
       statusChanges && dto.status === post_status.published;
 
     const added = await this.uploadFiles(userId, postId, checkedFiles);
@@ -261,7 +267,7 @@ export class PostsService {
             header: dto.header,
             body: dto.body,
             course_id: dto.course_id,
-            status: dto.status,
+            status,
             // updated_at has no @updatedAt in the schema, so it is set by hand
             updated_at: now,
             // A draft enters the feed at the moment it is published, not at
@@ -301,6 +307,7 @@ export class PostsService {
   }
 
   // Loads a post for editing or deleting and checks that the caller owns it.
+  // Admins may change anyone's note except drafts (asAdmin is then true).
   // 404 when the post is missing, deleted, or someone else's unpublished post;
   // 403 when it is someone else's published post.
   private async findOwnedPost(postId: string, userId: string) {
@@ -319,14 +326,27 @@ export class PostsService {
       throw new NotFoundException('Post not found');
     }
 
-    if (post.user_id !== userId) {
-      if (post.status === post_status.published) {
-        throw new ForbiddenException('You can only change your own posts');
-      }
-      throw new NotFoundException('Post not found');
+    if (post.user_id === userId) {
+      return { ...post, asAdmin: false };
     }
 
-    return post;
+    if (post.status !== post_status.draft && (await this.isAdmin(userId))) {
+      return { ...post, asAdmin: true };
+    }
+
+    if (post.status === post_status.published) {
+      throw new ForbiddenException('You can only change your own posts');
+    }
+    throw new NotFoundException('Post not found');
+  }
+
+  private async isAdmin(userId: string) {
+    const user = await this.prisma.users.findUnique({
+      where: { id: userId },
+      select: { role: true },
+    });
+
+    return user?.role === user_role.admin;
   }
 
   // Uploads checked files to the post-files bucket under
