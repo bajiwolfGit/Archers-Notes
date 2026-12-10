@@ -1,4 +1,3 @@
-
 /**
  * File: components/admin/moderation-feed.tsx
  *
@@ -7,171 +6,134 @@
  *
  * Features:
  * - Switches between Flagged, Latest, and Trending tabs.
- * - Displays moderation note cards.
- * - Supports hiding and unhiding notes.
- * - Supports removing notes with confirmation.
- *
- * Currently uses mock data.
+ * - Flagged: live notes with open reports, and notes under review.
+ * - Approves (dismisses open reports), hides/unhides and removes notes.
  */
 
 "use client";
 
-import { useState } from "react";
-
-import { posts } from "@/data/posts";
+import { useEffect, useState } from "react";
 
 import ModerationNoteCard, {
     type ModerationNote,
 } from "./moderation-note-card";
 
+import { useAdmin } from "@/context/admin-context";
+import { fetchAdminNotes, setAdminNoteStatus } from "@/lib/admin-api";
+import { formatRelativeTime, type AdminNote } from "@/data/admin";
 
-/**
- * Mock Moderation Data
- *
- * Converts existing user-created posts into moderation notes.
- * Assigns temporary moderation statuses for testing.
- */
-const initialNotes: ModerationNote[] = posts.map((post) => {
-    const mockStatuses: Record<number, ModerationNote["status"]> = {
-        101: "Flagged",
-        102: "Under Review",
-        103: "Approved",
-        104: "Flagged",
-        105: "Hidden",
-    };
-
-    return {
-        id: post.id,
-        author: post.name,
-        course: post.course,
-        time: post.time,
-        title: post.title,
-        content: post.content,
-        likes: post.likes,
-        comments: post.comments,
-        attachments: post.images?.length ?? 0,
-        status: mockStatuses[post.id] ?? "Approved",
-    };
-});
-
-
-/**
- * FeedTab Type
- *
- * Defines the available moderation feed categories.
- */
 type FeedTab = "Flagged" | "Latest" | "Trending";
 
+function toModerationNote(note: AdminNote, now: number): ModerationNote & {
+    createdAt: string;
+} {
+    let status: ModerationNote["status"];
+
+    switch (note.status) {
+        case "Hidden":
+            status = "Hidden";
+            break;
+        case "Removed":
+            status = "Removed";
+            break;
+        case "In Review":
+            status = "Under Review";
+            break;
+        default:
+            status = note.openReports > 0 ? "Flagged" : "Approved";
+    }
+
+    return {
+        id: note.id,
+        author: note.author.name,
+        course: note.course,
+        time: `${formatRelativeTime(note.createdAt, now)} ago`,
+        title: note.title,
+        content: note.content,
+        likes: note.likes,
+        comments: note.comments,
+        attachments: note.attachments,
+        status,
+        createdAt: note.createdAt,
+    };
+}
+
 export default function ModerationFeed() {
-    // Currently selected moderation tab.
-    const [activeTab, setActiveTab] =
-        useState<FeedTab>("Flagged");
+    const { now, refreshStats } = useAdmin();
 
-    // Stores the moderation notes and their current status.
-    const [notes, setNotes] =
-        useState<ModerationNote[]>(initialNotes);
-    
-    /**
-     * Approve Note
-     *
-     * Updates the selected note's moderation status
-     * to Approved.
-     */
-    function handleApprove(id: number) {
-        setNotes((previous) =>
-            previous.map((note) =>
-                note.id === id
-                    ? {
-                        ...note,
-                        status: "Approved",
-                    }
-                    : note
-            )
-        );
+    const [activeTab, setActiveTab] = useState<FeedTab>("Flagged");
+    const [notes, setNotes] = useState<AdminNote[]>([]);
+    const [loaded, setLoaded] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    async function loadNotes() {
+        try {
+            setNotes(await fetchAdminNotes());
+            setError(null);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Could not load notes.");
+        } finally {
+            setLoaded(true);
+        }
     }
 
-    /**
-     * Hide / Unhide Note
-     *
-     * Toggles a note between Hidden and Approved.
-     */
-    function handleHide(id: number) {
-        setNotes((previous) =>
-            previous.map((note) =>
-                note.id === id
-                    ? {
-                          ...note,
-                          status:
-                              note.status === "Hidden"
-                                  ? "Approved"
-                                  : "Hidden",
-                      }
-                    : note
-            )
-        );
+    useEffect(() => {
+        void loadNotes();
+    }, []);
+
+    async function changeStatus(
+        id: string,
+        status: "Live" | "Hidden" | "Removed",
+        closeReports = false
+    ) {
+        try {
+            await setAdminNoteStatus(id, { status, closeReports });
+            await loadNotes();
+            void refreshStats();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Could not update the note.");
+        }
     }
 
-    /**
-     * Remove Note
-     *
-     * Requests confirmation before marking a note as Removed.
-     */
-    function handleRemove(id: number) {
+    function handleApprove(id: string) {
+        void changeStatus(id, "Live", true);
+    }
+
+    function handleHide(id: string) {
+        const note = notes.find((item) => item.id === id);
+        void changeStatus(id, note?.status === "Hidden" ? "Live" : "Hidden");
+    }
+
+    function handleRemove(id: string) {
         const confirmed = window.confirm(
             "Are you sure you want to remove this note?"
         );
 
         if (!confirmed) return;
 
-        setNotes((previous) =>
-            previous.map((note) =>
-                note.id === id
-                    ? {
-                          ...note,
-                          status: "Removed",
-                      }
-                    : note
-            )
-        );
+        void changeStatus(id, "Removed");
     }
 
-    /**
-     * Filter Notes
-     *
-     * Flagged: Shows flagged and under-review notes.
-     * Latest: Shows all available notes.
-     * Trending: Sorts notes by engagement.
-     */
-    const visibleNotes = [...notes]
+    const visibleNotes = notes
+        .map((note) => toModerationNote(note, now))
         .filter((note) => note.status !== "Removed")
-        .filter((note) => {
-            if (activeTab === "Flagged") {
-                return (
-                    note.status === "Flagged" ||
-                    note.status === "Under Review"
-                );
-            }
-
-            return true;
-        })
-        .sort((a, b) => {
-            if (activeTab === "Trending") {
-                return (
-                    b.likes + b.comments -
-                    (a.likes + a.comments)
-                );
-            }
-
-            return b.id - a.id;
-        });
+        .filter((note) =>
+            activeTab === "Flagged"
+                ? note.status === "Flagged" || note.status === "Under Review"
+                : true
+        )
+        .sort((a, b) =>
+            activeTab === "Trending"
+                ? b.likes + b.comments - (a.likes + a.comments)
+                : new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        )
+        .slice(0, 30);
 
     return (
         <section>
             {/* Moderation Feed Tabs */}
             <div className="grid grid-cols-3 overflow-hidden rounded-md border border-green-600">
-                {(
-                    ["Flagged", "Latest", "Trending"] as FeedTab[]
-                ).map((tab) => (
+                {(["Flagged", "Latest", "Trending"] as FeedTab[]).map((tab) => (
                     <button
                         key={tab}
                         type="button"
@@ -187,9 +149,19 @@ export default function ModerationFeed() {
                 ))}
             </div>
 
+            {error && (
+                <p role="alert" className="mt-4 rounded-md bg-red-50 px-4 py-2 text-xs text-red-600">
+                    {error}
+                </p>
+            )}
+
             {/* Moderation Notes */}
             <div className="mt-5 space-y-4">
-                {visibleNotes.length > 0 ? (
+                {!loaded ? (
+                    <div className="rounded-md border border-gray-200 p-6 text-center text-sm text-gray-500">
+                        Loading notes...
+                    </div>
+                ) : visibleNotes.length > 0 ? (
                     visibleNotes.map((note) => (
                         <ModerationNoteCard
                             key={note.id}
@@ -201,7 +173,9 @@ export default function ModerationFeed() {
                     ))
                 ) : (
                     <div className="rounded-md border border-gray-200 p-6 text-center text-sm text-gray-500">
-                        No notes available.
+                        {activeTab === "Flagged"
+                            ? "No flagged notes. Nice."
+                            : "No notes available."}
                     </div>
                 )}
             </div>

@@ -10,7 +10,7 @@
  * - Filter notes by course and moderation status.
  * - Sort notes by date or likes.
  * - Open individual notes for moderation.
- * - Notify authors, hide, restore, and remove notes.
+ * - Hide, restore, and remove notes; "New Note" to post one.
  */
 
 "use client";
@@ -18,61 +18,70 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 
-import NotifyAuthorModal from "@/components/admin/notify-author-modal";
+
 
 import RemoveNoteModal, {
     type RemovalDetails,
 } from "@/components/admin/remove-note-modal";
 
-import { posts } from "@/data/posts";
+import { useAdmin } from "@/context/admin-context";
+import { fetchAdminNotes, setAdminNoteStatus } from "@/lib/admin-api";
+import { formatRelativeTime, type AdminNote } from "@/data/admin";
 
 type NoteStatus =
-    | "Reported"
+    | "Flagged"
     | "Live"
     | "In Review"
     | "Hidden"
-    | "Removed";
+    | "Removed"
+    | "Draft";
 
 type SortOption = "Latest" | "Oldest" | "Most Liked";
 
 interface DirectoryNote {
-    id: number;
+    id: string;
     title: string;
     author: string;
+    authorId: string;
     course: string;
-    posted: string;
     createdAt: string;
     likes: number;
+    comments: number;
+    openReports: number;
     status: NoteStatus;
 }
 
-const initialNotes: DirectoryNote[] = posts.map((post) => ({
-    id: post.id,
-    title: post.title,
-    author: post.name,
-    course: post.course,
-    posted: post.time,
-    createdAt: post.createdAt ?? "",
-    likes: post.likes ?? 0,
-    status:
-        post.id === 104 || post.id === 101
-            ? "Reported"
-            : post.id === 102
-              ? "In Review"
-              : "Live",
-}));
+/** Live notes with open reports are listed as "Flagged". */
+function toDirectoryNote(note: AdminNote): DirectoryNote {
+    return {
+        id: note.id,
+        title: note.title,
+        author: note.author.name,
+        authorId: note.author.id,
+        course: note.course,
+        createdAt: note.createdAt,
+        likes: note.likes,
+        comments: note.comments,
+        openReports: note.openReports,
+        status:
+            note.status === "Live" && note.openReports > 0
+                ? "Flagged"
+                : note.status,
+    };
+}
 
 const statusStyles: Record<NoteStatus, string> = {
-    Reported: "bg-red-100 text-red-600",
+    Flagged: "bg-red-100 text-red-600",
     Live: "bg-green-100 text-green-700",
     "In Review": "bg-amber-100 text-amber-700",
     Hidden: "bg-gray-200 text-gray-700",
     Removed: "bg-red-200 text-red-700",
+    Draft: "bg-gray-100 text-gray-500",
 };
 
 
 /**
- * Reusable dropdown based on the Notify Author modal.
+ * Reusable filter dropdown.
  * Uses consistent chevron styling and highlights selected options.
  */
 
@@ -134,7 +143,7 @@ function FilterDropdown({
                     {label}: {selectedOption?.label}
                 </span>
 
-                {/* Same Chevron as Notify Author Modal */}
+                {/* Chevron */}
                 <svg
                     className={`h-4 w-4 shrink-0 text-gray-500 transition-transform duration-200 ${
                         isOpen ? "rotate-180" : ""
@@ -189,22 +198,47 @@ function FilterDropdown({
 
 
 export default function AdminNotesDirectory() {
-    const [notes, setNotes] =
-        useState<DirectoryNote[]>(initialNotes);
+    const { now, refreshStats } = useAdmin();
+
+    const [notes, setNotes] = useState<DirectoryNote[]>([]);
+    const [loaded, setLoaded] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    async function loadNotes() {
+        try {
+            setNotes((await fetchAdminNotes()).map(toDirectoryNote));
+            setError(null);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Could not load notes.");
+        } finally {
+            setLoaded(true);
+        }
+    }
+
+    useEffect(() => {
+        void loadNotes();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const [search, setSearch] = useState("");
     const [course, setCourse] = useState("All");
-    const [status, setStatus] = useState("All");
+    // /admin/notes?status=Flagged opens the flagged notes
+    const [status, setStatus] = useState(() =>
+        typeof window !== "undefined" &&
+        new URLSearchParams(window.location.search).get("status") === "Flagged"
+            ? "Flagged"
+            : "All"
+    );
     const [sort, setSort] = useState<SortOption>("Latest");
 
     const courses = useMemo(
         () => [
             "All",
             ...Array.from(
-                new Set(posts.map((post) => post.course))
+                new Set(notes.map((note) => note.course))
             ).sort(),
         ],
-        []
+        [notes]
     );
 
     const filteredNotes = useMemo(() => {
@@ -242,39 +276,33 @@ export default function AdminNotesDirectory() {
             });
     }, [notes, search, course, status, sort]);
 
-    // Stores the note selected for author notification.
-    const [selectedNote, setSelectedNote] =
-        useState<DirectoryNote | null>(null);
-
-    // Stores notifications created by the admin.
-    const [, setNotifications] = useState<
-        {
-            noteId: number;
-            type: "warning" | "removed" | "guidelines" | "custom";
-            message: string;
-        }[]
-    >([]);
     
+
     const [noteToRemove, setNoteToRemove] = useState<DirectoryNote | null>(null);
 
-    function handleConfirmRemove(details: RemovalDetails) {
-        if (!noteToRemove) return;
-
-        updateNote(noteToRemove.id, {
-            status: details.mode === "hide" ? "Hidden" : "Removed",
-        });
+    async function changeStatus(
+        noteId: string,
+        status: "Live" | "Hidden" | "Removed",
+        options: { closeReports?: boolean } = {}
+    ) {
+        await setAdminNoteStatus(noteId, { status, ...options });
+        await loadNotes();
+        void refreshStats();
     }
 
-    function updateNote(
-        noteId: number,
-        updates: Partial<DirectoryNote>
-    ) {
-        setNotes((previous) =>
-            previous.map((note) =>
-                note.id === noteId
-                    ? { ...note, ...updates }
-                    : note
-            )
+    function quickChange(noteId: string, status: "Live" | "Hidden") {
+        changeStatus(noteId, status).catch((err: unknown) =>
+            setError(err instanceof Error ? err.message : "Could not update the note.")
+        );
+    }
+
+    async function handleConfirmRemove(details: RemovalDetails) {
+        if (!noteToRemove) return;
+
+        await changeStatus(
+            noteToRemove.id,
+            details.mode === "hide" ? "Hidden" : "Removed",
+            { closeReports: details.closeReports }
         );
     }
 
@@ -282,30 +310,30 @@ export default function AdminNotesDirectory() {
         setNoteToRemove(note);
     }
 
-    // Opens the Notify Author modal for the selected note.
-    function handleNotifyAuthor(note: DirectoryNote) {
-        setSelectedNote(note);
-    }
-
-    // Stores the notification in local state.
-    function handleSendNotification(notification: {
-        noteId: number;
-        type: "warning" | "removed" | "guidelines" | "custom";
-        message: string;
-    }) {
-        setNotifications((previous) => [
-            ...previous,
-            notification,
-        ]);
-    }
+    
 
     return (
         <>
             <div className="w-full px-6 py-6">
                 {/* Page Title */}
-                <h1 className="mb-5 text-2xl font-semibold text-[#303a36]">
-                    Notes
-                </h1>
+                <div className="mb-5 flex items-center justify-between gap-4">
+                    <h1 className="text-2xl font-semibold text-[#303a36]">
+                        Notes
+                    </h1>
+
+                    <Link
+                        href="/admin/notes/new"
+                        className="rounded-full bg-[#00A651] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#008F45]"
+                    >
+                        New Note
+                    </Link>
+                </div>
+
+                {error && (
+                    <p role="alert" className="mb-4 rounded-md bg-red-50 px-4 py-2 text-xs text-red-600">
+                        {error}
+                    </p>
+                )}
 
                 {/* Search and Filters */}
                 <div className="mb-7 flex flex-wrap items-center gap-2">
@@ -347,7 +375,7 @@ export default function AdminNotesDirectory() {
                         onChange={setStatus}
                         options={[
                             { value: "All", label: "All" },
-                            { value: "Reported", label: "Reported" },
+                            { value: "Flagged", label: "Flagged" },
                             { value: "Live", label: "Live" },
                             { value: "In Review", label: "In Review" },
                             { value: "Hidden", label: "Hidden" },
@@ -408,8 +436,8 @@ export default function AdminNotesDirectory() {
                                         {note.course}
                                     </td>
 
-                                    <td className="px-2 py-4">
-                                        {note.posted}
+                                    <td className="whitespace-nowrap px-2 py-4">
+                                        {formatRelativeTime(note.createdAt, now)}
                                     </td>
 
                                     <td className="px-2 py-4">
@@ -433,23 +461,11 @@ export default function AdminNotesDirectory() {
                                                 Open
                                             </Link>
 
-                                            {/* Notify Author */}
-                                            <button
-                                                type="button"
-                                                onClick={() => handleNotifyAuthor(note)}
-                                                disabled={note.status === "Removed"}
-                                                className="rounded-md border border-gray-200 px-2 py-1.5 text-xs font-medium text-[#303a36] transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"
-                                            >
-                                                Notify Author
-                                            </button>
-
-                                            {note.status === "Hidden" ? (
+                                            {note.status === "Hidden" || note.status === "Removed" ? (
                                                 <button
                                                     type="button"
                                                     onClick={() =>
-                                                        updateNote(note.id, {
-                                                            status: "Live",
-                                                        })
+                                                        quickChange(note.id, "Live")
                                                     }
                                                     className="rounded-md border border-green-200 px-2 py-1.5 text-green-700 hover:bg-green-50"
                                                 >
@@ -459,11 +475,8 @@ export default function AdminNotesDirectory() {
                                                 <button
                                                     type="button"
                                                     onClick={() =>
-                                                        updateNote(note.id, {
-                                                            status: "Hidden",
-                                                        })
+                                                        quickChange(note.id, "Hidden")
                                                     }
-                                                    disabled={note.status === "Removed"}
                                                     className="rounded-md border border-gray-200 px-2 py-1.5 hover:bg-gray-100 disabled:opacity-40"
                                                 >
                                                     Hide
@@ -487,7 +500,7 @@ export default function AdminNotesDirectory() {
                         </tbody>
                     </table>
 
-                    {filteredNotes.length === 0 && (
+                    {loaded && filteredNotes.length === 0 && (
                         <div className="py-12 text-center text-sm text-gray-500">
                             No notes match your search or filters.
                         </div>
@@ -495,21 +508,11 @@ export default function AdminNotesDirectory() {
                 </div>
 
                 <p className="mt-4 text-xs text-gray-400">
-                    {filteredNotes.length} notes found
+                    {loaded ? `${filteredNotes.length} notes found` : "Loading notes..."}
                 </p>
             </div>
 
-            {/* Notify Author Modal */}
-            {selectedNote && (
-                <NotifyAuthorModal
-                    isOpen={true}
-                    onClose={() => setSelectedNote(null)}
-                    noteId={selectedNote.id}
-                    noteTitle={selectedNote.title}
-                    authorName={selectedNote.author}
-                    onSend={handleSendNotification}
-                />
-            )}
+            
 
             {/* Remove Note Modal */}
             {noteToRemove && (
@@ -520,11 +523,7 @@ export default function AdminNotesDirectory() {
                     noteTitle={noteToRemove.title}
                     authorName={noteToRemove.author}
                     likes={noteToRemove.likes}
-                    comments={
-                        posts.find(
-                            (post) => post.id === noteToRemove.id
-                        )?.comments ?? 0
-                    }
+                    comments={noteToRemove.comments}
                 />
             )}
         </>
