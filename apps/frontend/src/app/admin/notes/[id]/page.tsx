@@ -18,9 +18,5 @@ export default async function AdminNotePage({
 }: AdminNotePageProps) {
     const { id } = await params;
 
-    return (
-        <AdminLayout>
-            <AdminNoteView noteId={id} />
-        </AdminLayout>
-    );
+    return <AdminNoteView noteId={id} />;
 }

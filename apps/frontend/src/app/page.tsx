@@ -20,6 +20,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import { fetchAdminMe } from "@/lib/admin-api";
 
 // Component responsible for displaying the Archer's Notes logo.
 import { ArcherLogo } from "@/components/archers-notes-logo";
@@ -53,10 +54,32 @@ export default function Home() {
     const { data: session, isPending } = authClient.useSession();
 
     useEffect(() => {
-        if (!isPending && session?.user) {
-            router.replace("/main");
-        }
-    }, [session, isPending, router]);
+		let cancelled = false;
+
+		async function redirectUser() {
+			if (isPending || !session?.user) return;
+
+			try {
+				// Only users with the admin role can successfully access this.
+				await fetchAdminMe();
+
+				if (!cancelled) {
+					router.replace("/admin");
+				}
+			} catch {
+				// Students are redirected to the main page.
+				if (!cancelled) {
+					router.replace("/main");
+				}
+			}
+		}
+
+		void redirectUser();
+
+		return () => {
+			cancelled = true;
+		};
+	}, [session, isPending, router]);
 
     // Wait until the session check finishes.
     if (isPending || session?.user) {
