@@ -6,7 +6,7 @@ export function GoogleButton() {
 		try {
 			await authClient.signIn.social({
 				provider: "google",
-				callbackURL: `${window.location.origin}/main`,
+				callbackURL: `${window.location.origin}/`,
 			});
 		} catch (error) {
 			console.error("Google sign-in failed:", error);
