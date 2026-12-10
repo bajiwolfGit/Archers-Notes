@@ -19,7 +19,10 @@ Liking A Post Adds One To The Count
 
 Unliking A Post Restores The Count
     Search For    ${POST_UNDER_TEST}
-    Click    ${LIKE_BUTTON}
+    ${pressed}=    Get Attribute    ${LIKE_BUTTON}    aria-pressed
+    IF    '${pressed}' != 'true'
+        Click    ${LIKE_BUTTON}
+    END
     Get Text    ${LIKE_BUTTON}    ==    1
     Get Attribute    ${LIKE_BUTTON}    aria-pressed    ==    true
     Click    ${LIKE_BUTTON}
