@@ -1,7 +1,12 @@
 name: Quality and E2E
 
+# Runs on every branch except main (main only receives commits that already
+# passed here on Development), and on pull requests into Development.
 on:
-  [push, pull_request]
+  push:
+    branches-ignore: [main]
+  pull_request:
+    branches: [Development]
 concurrency:
   group: quality-e2e-${{ github.ref }}
   cancel-in-progress: true
@@ -22,6 +27,7 @@ env:
   SUPABASE_JWKS_URL: https://ci-dummy.supabase.co/auth/v1/.well-known/jwks.json
   NEXT_PUBLIC_BACKEND_URL: http://localhost:5000/api
   BACKEND_URL: http://localhost:5000/api
+  FRONTEND_URL: http://localhost:3000
   TEST_PASSWORD: CiTestPassw0rd!
   TURBO_TELEMETRY_DISABLED: "1"
 

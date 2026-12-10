@@ -7,10 +7,11 @@
  * Admin Dashboard.
  *
  * Features:
- * - Displays the Post Announcements button.
+ * - Displays the New Note button.
  * - Organizes navigation into Overview and Communication.
  * - Highlights the currently active page.
- * - Displays the number of open reports.
+ * - Displays the number of open reports, flagged notes and
+ *   courses waiting for verification.
  * - Links to the read-only Activity Log.
  * - Displays footer.
  * - Uses existing SVG icons and application typography.
@@ -33,7 +34,8 @@ import { useAdmin } from "@/context/admin-context";
  * Post Announcement modal.
  */
 interface AdminSidebarProps {
-    onOpenAnnouncement: () => void;
+    /** No longer used: the Post Announcements button was removed. */
+    onOpenAnnouncement?: () => void;
 }
 
 /**
@@ -87,6 +89,11 @@ const overviewNavigation: NavigationItem[] = [
         href: "/admin/courses",
         icon: "/assets/icons/courses.svg",
     },
+    {
+        label: "History",
+        href: "/admin/history",
+        icon: "/assets/icons/calendar.svg",
+    },
 ];
 
 /**
@@ -95,11 +102,6 @@ const overviewNavigation: NavigationItem[] = [
  * Contains announcement-related administration.
  */
 const communicationNavigation: NavigationItem[] = [
-    {
-        label: "Announcements",
-        href: "/admin/announcements",
-        icon: "/assets/icons/announcements.svg",
-    },
     {
         label: "Activity Log",
         href: "/admin/activity-log",
@@ -112,16 +114,15 @@ const communicationNavigation: NavigationItem[] = [
  *
  * Displays the administrative navigation panel.
  *
- * @param onOpenAnnouncement - Opens the announcement modal.
+ 
  * @returns The Admin Dashboard sidebar.
  */
-export default function AdminSidebar({
-    onOpenAnnouncement,
-}: AdminSidebarProps) {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export default function AdminSidebar(_props: AdminSidebarProps) {
     const pathname = usePathname();
 
     // Number of open reports, shown as a badge on Reports.
-    const { reports, loaded } = useAdmin();
+    const { reports, loaded, stats } = useAdmin();
 
     const openReports = reports.filter(
         (report) => report.status === "Open"
@@ -154,7 +155,11 @@ export default function AdminSidebar({
             const badge =
                 item.href === "/admin/reports" && loaded
                     ? openReports
-                    : item.badge;
+                    : item.href === "/admin/notes"
+                      ? stats?.flaggedNotes
+                      : item.href === "/admin/courses"
+                        ? stats?.pendingCourses
+                        : item.badge;
 
             return (
                 <Link
@@ -201,10 +206,9 @@ export default function AdminSidebar({
          */
         <aside className="flex min-h-[calc(100vh-73px)] w-65 flex-col border-r border-gray-200 bg-white px-4 py-6">
 
-            {/* Post Announcements Button */}
-            <button
-                type="button"
-                onClick={onOpenAnnouncement}
+            {/* New Note Button */}
+            <Link
+                href="/admin/notes/new"
                 className="flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-md bg-[#00A651] px-3 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#008F45]"
             >
                 <Image
@@ -215,8 +219,8 @@ export default function AdminSidebar({
                     className="h-5 w-5 shrink-0 object-contain"
                 />
 
-                <span>Post Announcements</span>
-            </button>
+                <span>New Note</span>
+            </Link>
 
             {/* Header Divider */}
             <hr className="mt-6 mb-5 w-full border-0 border-t border-gray-200" />

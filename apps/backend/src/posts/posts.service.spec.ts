@@ -11,6 +11,7 @@ import { PostsService } from './posts.service.js';
 const AUTHOR = '11111111-1111-4111-8111-111111111111';
 const STRANGER = '22222222-2222-4222-8222-222222222222';
 const POST_ID = '33333333-3333-4333-8333-333333333333';
+const ADMIN = '44444444-4444-4444-8444-444444444444';
 const BUCKET_URL = 'https://demo.supabase.co/storage/v1/object/public/post-files/';
 const PNG = `${BUCKET_URL}${AUTHOR}/${POST_ID}/existing.png`;
 
@@ -95,6 +96,10 @@ function createPrismaMock() {
     },
     courses: {
       findUnique: vi.fn().mockResolvedValue({ is_verified: true }),
+    },
+    // Role lookup for someone else's post (admins may change any note)
+    users: {
+      findUnique: vi.fn().mockResolvedValue({ role: 'student' }),
     },
     $transaction: vi.fn(),
   };
@@ -419,6 +424,30 @@ describe('PostsService', () => {
 
       await expect(
         service.update(POST_ID, STRANGER, { header: 'Hijacked' }),
+      ).rejects.toThrow(NotFoundException);
+      expect(prisma.posts.update).not.toHaveBeenCalled();
+    });
+
+    it("lets an admin edit someone else's post but not its status", async () => {
+      prisma.posts.findUnique.mockResolvedValue(ownedRow());
+      prisma.users.findUnique.mockResolvedValue({ role: 'admin' });
+
+      await service.update(POST_ID, ADMIN, {
+        header: 'Fixed title',
+        status: 'draft',
+      });
+
+      const { data } = prisma.posts.update.mock.calls[0][0];
+      expect(data.header).toBe('Fixed title');
+      expect(data.status).toBeUndefined();
+    });
+
+    it("does not let an admin edit someone else's draft", async () => {
+      prisma.posts.findUnique.mockResolvedValue(ownedRow({ status: 'draft' }));
+      prisma.users.findUnique.mockResolvedValue({ role: 'admin' });
+
+      await expect(
+        service.update(POST_ID, ADMIN, { header: 'Peek' }),
       ).rejects.toThrow(NotFoundException);
       expect(prisma.posts.update).not.toHaveBeenCalled();
     });

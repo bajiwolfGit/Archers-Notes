@@ -2,16 +2,20 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-type CourseStatus = "Active" | "Archived";
-type Course = { id: number; code: string; name: string; college: string; status: CourseStatus };
+import { useAdmin } from "@/context/admin-context";
+import {
+    createAdminCourse,
+    deleteAdminCourse,
+    mergeAdminCourses,
+    setAdminCourseStatus,
+    updateAdminCourse,
+} from "@/lib/admin-api";
+import type { AdminCourse } from "@/data/admin";
+
+type Course = AdminCourse;
 type CourseForm = { code: string; name: string; college: string };
 
-const initialCourses: Course[] = [
-    { id: 1, code: "CSADPRG", name: "Advanced Programming and Theory of Programming Languages", college: "CCS", status: "Active" },
-    { id: 2, code: "CSARCH1", name: "Introduction to Computer Organization and Architecture 1", college: "CCS", status: "Active" },
-    { id: 3, code: "CSNETWK", name: "Introduction to Computer Networks", college: "CCS", status: "Active" },
-    { id: 4, code: "DATA101", name: "Introduction to Data Science", college: "CCS", status: "Archived" },
-];
+
 
 
 function DirectoryDropdown({
@@ -125,10 +129,39 @@ function DirectoryDropdown({
 const emptyForm: CourseForm = { code: "", name: "", college: "CCS" };
 
 export default function AdminCoursesDirectory() {
-    const [courses, setCourses] = useState<Course[]>(initialCourses);
+    const { courses, setCourses, colleges: collegeList } = useAdmin();
+    const [busy, setBusy] = useState(false);
+    const [pageError, setPageError] = useState<string | null>(null);
+
+    /** Runs a course request, stores the returned list and logs errors. */
+    async function runCourseAction(
+        action: () => Promise<Course[]>,
+        onError: (message: string) => void = setPageError
+    ): Promise<boolean> {
+        if (busy) return false;
+
+        setBusy(true);
+        setPageError(null);
+
+        try {
+            setCourses(await action());
+            return true;
+        } catch (error) {
+            onError(error instanceof Error ? error.message : "Something went wrong.");
+            return false;
+        } finally {
+            setBusy(false);
+        }
+    }
     const [search, setSearch] = useState("");
     const [college, setCollege] = useState("All");
-    const [status, setStatus] = useState("All");
+    // Tab: Pending verification / Verified / All. /admin/courses?tab=pending opens Pending.
+    const [status, setStatus] = useState<"Pending" | "Verified" | "All">(() =>
+        typeof window !== "undefined" &&
+        new URLSearchParams(window.location.search).get("tab") === "pending"
+            ? "Pending"
+            : "All"
+    );
     const [editingId, setEditingId] = useState<number | null>(null);
     const [modalOpen, setModalOpen] = useState(false);
     const [form, setForm] = useState<CourseForm>(emptyForm);
@@ -138,7 +171,7 @@ export default function AdminCoursesDirectory() {
     const [mergeOpen, setMergeOpen] = useState(false);
 
     const [courseToDelete, setCourseToDelete] = useState<Course | null>(null);
-    const [deleteMode, setDeleteMode] = useState<"move" | "archive">("move");
+    const [deleteMode, setDeleteMode] = useState<"move" | "unverify">("move");
     const [destinationCourseId, setDestinationCourseId] = useState("");
     const [deleteConfirmation, setDeleteConfirmation] = useState("");
     
@@ -159,7 +192,7 @@ export default function AdminCoursesDirectory() {
         setForm({ code: course.code, name: course.name, college: course.college });
         setFormError(""); setModalOpen(true);
     }
-    function saveCourse(event: React.FormEvent<HTMLFormElement>) {
+    async function saveCourse(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
 
         const code = form.code.trim().toUpperCase();
@@ -171,12 +204,15 @@ export default function AdminCoursesDirectory() {
         if (courses.some((c) => c.code.toLowerCase() === code.toLowerCase() && c.id !== editingId)) {
             setFormError("A course with this code already exists."); return;
         }
-        if (editingId !== null) {
-            setCourses((prev) => prev.map((c) => c.id === editingId ? { ...c, code, name, college: collegeName } : c));
-        } else {
-            setCourses((prev) => [...prev, { id: Math.max(0, ...prev.map((c) => c.id)) + 1, code, name, college: collegeName, status: "Active" }]);
-        }
-        setModalOpen(false);
+        const payload = { code, name, college: collegeName };
+        const saved = await runCourseAction(
+            () =>
+                editingId !== null
+                    ? updateAdminCourse(editingId, payload)
+                    : createAdminCourse(payload),
+            setFormError
+        );
+        if (saved) setModalOpen(false);
     }
     function toggleSelected(id: number) {
         setSelectedIds((prev) => prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]);
@@ -186,14 +222,20 @@ export default function AdminCoursesDirectory() {
         setMergeTarget(String(selected[0].id));
         setMergeOpen(true);
     }
-    function confirmMerge() {
+    async function confirmMerge() {
         const targetId = Number(mergeTarget);
         if (!selectedIds.includes(targetId)) return;
-        // Remove duplicate course entries while retaining the selected target course.
-        // Note associations are not updated by this operation.
-        setCourses((prev) => prev.filter((c) => !selectedIds.includes(c.id) || c.id === targetId));
-        setSelectedIds([]);
-        setMergeOpen(false);
+        // Notes and students of the other courses move to the target course.
+        const merged = await runCourseAction(() =>
+            mergeAdminCourses(
+                targetId,
+                selectedIds.filter((id) => id !== targetId)
+            )
+        );
+        if (merged) {
+            setSelectedIds([]);
+            setMergeOpen(false);
+        }
     }
 
     function openDelete(course: Course) {
@@ -208,35 +250,45 @@ export default function AdminCoursesDirectory() {
         setDeleteConfirmation("");
     }
 
-    function confirmDelete() {
+    async function confirmDelete() {
         if (!courseToDelete) return;
-
         if (deleteConfirmation !== courseToDelete.code) return;
 
-        if (deleteMode === "archive") {
-            setCourses((previous) =>
-                previous.map((course) =>
-                    course.id === courseToDelete.id
-                        ? { ...course, status: "Archived" }
-                        : course
-                )
-            );
-        } else {
-            if (!destinationCourseId) return;
+        const target = courseToDelete;
 
-            // Frontend-only: this removes the course entry.
-            // Moving associated notes requires backend integration.
-            setCourses((previous) =>
-                previous.filter((course) => course.id !== courseToDelete.id)
-            );
-
-            setSelectedIds((previous) =>
-                previous.filter((id) => id !== courseToDelete.id)
-            );
+        if (deleteMode === "unverify") {
+            if (await runCourseAction(() => setAdminCourseStatus(target.id, "Pending"))) {
+                closeDelete();
+            }
+            return;
         }
 
-        closeDelete();
+        if (target.notes > 0 && !destinationCourseId) return;
+
+        // Notes and students move to the destination course, if one is picked.
+        const deleted = await runCourseAction(() =>
+            deleteAdminCourse(
+                target.id,
+                destinationCourseId ? Number(destinationCourseId) : undefined
+            )
+        );
+
+        if (deleted) {
+            setSelectedIds((previous) => previous.filter((id) => id !== target.id));
+            closeDelete();
+        }
     }
+
+    function toggleVerified(course: Course) {
+        void runCourseAction(() =>
+            setAdminCourseStatus(
+                course.id,
+                course.status === "Verified" ? "Pending" : "Verified"
+            )
+        );
+    }
+
+    const pendingCount = courses.filter((c) => c.status === "Pending").length;
 
     return (
         <div className="w-full px-6 py-6 text-[#303a36]">
@@ -247,6 +299,12 @@ export default function AdminCoursesDirectory() {
                 </button>
             </div>
 
+            {pageError && (
+                <p role="alert" className="mb-4 rounded-md bg-red-50 px-4 py-2 text-xs text-red-600">
+                    {pageError}
+                </p>
+            )}
+
             <div className="mb-7 flex flex-wrap items-center gap-3">
                 <div className="min-w-[220px] flex-1 rounded-lg border border-gray-200 bg-white px-3 py-2">
                     <label htmlFor="course-search" className="block text-[10px] font-medium text-[#00A651]">Search</label>
@@ -254,18 +312,47 @@ export default function AdminCoursesDirectory() {
                         className="w-full bg-transparent text-xs outline-none placeholder:text-gray-400" />
                 </div>
                 <DirectoryDropdown label="College" value={college} options={colleges} onChange={setCollege} />
-                <DirectoryDropdown label="Status" value={status} options={["All", "Active", "Archived"]} onChange={setStatus} />
+                </div>
+
+            {/* Tabs */}
+            <div className="mb-5 flex flex-wrap gap-2" role="tablist" aria-label="Course status">
+                {([
+                    ["Pending", `Pending verification (${pendingCount})`],
+                    ["Verified", "Verified"],
+                    ["All", "All"],
+                ] as const).map(([value, label]) => (
+                    <button
+                        key={value}
+                        type="button"
+                        role="tab"
+                        aria-selected={status === value}
+                        onClick={() => setStatus(value)}
+                        className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
+                            status === value
+                                ? "bg-[#00A651] text-white"
+                                : "bg-gray-100 text-[#303a36] hover:bg-gray-200"
+                        }`}
+                    >
+                        {label}
+                    </button>
+                ))}
             </div>
+
+            {status === "Pending" && (
+                <p className="mb-4 text-xs text-gray-500">
+                    Students added these courses. Verify them so they can be picked when posting notes, or reject them.
+                </p>
+            )}
 
             <div className="w-full overflow-x-auto">
                 <table className="w-full min-w-[850px] table-fixed border-collapse text-left text-xs">
                     <colgroup>
-                        <col className="w-[4%]" />   {/* Checkbox */}
-                        <col className="w-[13%]" />  {/* Code */}
-                        <col className="w-[35%]" />  {/* Name */}
-                        <col className="w-[10%]" />  {/* College */}
-                        <col className="w-[12%]" />  {/* Status */}
-                        <col className="w-[26%]" />  {/* Actions */}
+                        <col className="w-[4%]" /* Checkbox */ />
+                        <col className="w-[13%]" /* Code */ />
+                        <col className="w-[35%]" /* Name */ />
+                        <col className="w-[10%]" /* College */ />
+                        <col className="w-[12%]" /* Status */ />
+                        <col className="w-[26%]" /* Actions */ />
                     </colgroup>
                     <thead>
                         <tr className="border-b border-gray-200 font-medium">
@@ -289,7 +376,7 @@ export default function AdminCoursesDirectory() {
                                     {course.name}
                                 </td>
                                 <td className="px-2 py-4 font-medium">{course.college}</td>
-                                <td className="px-2 py-4"><span className={`inline-flex min-w-[68px] justify-center rounded-full px-3 py-1 text-[10px] font-semibold ${course.status === "Active" ? "bg-green-50 text-[#00A651]" : "bg-gray-100 text-gray-600"}`}>{course.status}</span></td>
+                                <td className="px-2 py-4"><span className={`inline-flex min-w-[68px] justify-center rounded-full px-3 py-1 text-[10px] font-semibold ${course.status === "Verified" ? "bg-green-50 text-[#00A651]" : "bg-amber-100 text-amber-700"}`}>{course.status}</span>{course.createdBy && course.status === "Pending" && <span className="mt-1 block text-[10px] text-gray-400">by {course.createdBy}</span>}</td>
                                 
                                 <td className="px-2 py-4">
                                     <div className="flex flex-nowrap items-center justify-end gap-2 whitespace-nowrap">
@@ -302,27 +389,18 @@ export default function AdminCoursesDirectory() {
                                             Edit
                                         </button>
 
-                                        {/* Archive / Unarchive Course */}
+                                        {/* Verify / Unverify Course */}
                                         <button
                                             type="button"
-                                            onClick={() =>
-                                                setCourses((previous) =>
-                                                    previous.map((item) =>
-                                                        item.id === course.id
-                                                            ? {
-                                                                ...item,
-                                                                status:
-                                                                    item.status === "Active"
-                                                                        ? "Archived"
-                                                                        : "Active",
-                                                            }
-                                                            : item
-                                                    )
-                                                )
-                                            }
-                                            className="rounded-md border border-gray-200 px-2 py-1.5 text-xs font-medium text-[#303a36] transition-colors hover:bg-gray-100"
+                                            onClick={() => toggleVerified(course)}
+                                            disabled={busy}
+                                            className={`rounded-md border px-2 py-1.5 text-xs font-medium transition-colors ${
+                                                course.status === "Pending"
+                                                    ? "border-[#00A651] bg-[#00A651] text-white hover:bg-[#008F45]"
+                                                    : "border-gray-200 text-[#303a36] hover:bg-gray-100"
+                                            }`}
                                         >
-                                            {course.status === "Active" ? "Archive" : "Unarchive"}
+                                            {course.status === "Pending" ? "Verify" : "Unverify"}
                                         </button>
 
                                         {/* Delete Course */}
@@ -331,7 +409,7 @@ export default function AdminCoursesDirectory() {
                                             onClick={() => openDelete(course)}
                                             className="rounded-md border border-red-200 px-2 py-1.5 text-xs font-medium text-red-500 transition-colors hover:bg-red-50"
                                         >
-                                            Delete
+                                            {course.status === "Pending" ? "Reject" : "Delete"}
                                         </button>
                                     </div>
                                 </td>
@@ -359,11 +437,16 @@ export default function AdminCoursesDirectory() {
                         
                         <label className="block text-sm font-medium">Course Code<input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 outline-none focus:border-[#00A651]" placeholder="e.g. CSADPRG" /></label>
                         <label className="block text-sm font-medium">Course Name<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 outline-none focus:border-[#00A651]" placeholder="Course name" /></label>
-                        <label className="block text-sm font-medium">College<input value={form.college} onChange={(e) => setForm({ ...form, college: e.target.value })} className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 outline-none focus:border-[#00A651]" placeholder="e.g. CCS" /></label>
+                        <label className="block text-sm font-medium">College<input value={form.college} onChange={(e) => setForm({ ...form, college: e.target.value })} list="admin-college-options" className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 outline-none focus:border-[#00A651]" placeholder="e.g. CCS" /></label>
+                        <datalist id="admin-college-options">
+                            {collegeList.map((item) => (
+                                <option key={item.college_id} value={item.name} />
+                            ))}
+                        </datalist>
                         
                         {formError && <p role="alert" className="text-xs text-red-600">{formError}</p>}
                         
-                        <div className="flex justify-end gap-2"><button type="button" onClick={() => setModalOpen(false)} className="rounded-md border px-4 py-2 text-sm">Cancel</button><button type="submit" className="rounded-md bg-[#00A651] px-4 py-2 text-sm font-semibold text-white">Save Course</button></div>
+                        <div className="flex justify-end gap-2"><button type="button" onClick={() => setModalOpen(false)} className="rounded-md border px-4 py-2 text-sm">Cancel</button><button type="submit" disabled={busy} className="rounded-md bg-[#00A651] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? "Saving..." : "Save Course"}</button></div>
                     </form>
                 </div>
             )}
@@ -410,11 +493,13 @@ export default function AdminCoursesDirectory() {
                                     id="delete-course-title"
                                     className="text-lg font-semibold text-[#303a36]"
                                 >
-                                    Delete {courseToDelete.code}?
+                                    {courseToDelete.status === "Pending" ? "Reject" : "Delete"} {courseToDelete.code}?
                                 </h2>
 
                                 <p className="text-xs text-gray-500">
-                                    Courses with notes should be archived or merged instead.
+                                    {courseToDelete.notes > 0
+                                        ? `${courseToDelete.notes} ${courseToDelete.notes === 1 ? "note uses" : "notes use"} this course. Move them, or mark the course as pending instead.`
+                                        : "No notes use this course. Students who added it will lose it from their profile."}
                                 </p>
                             </div>
                         </div>
@@ -441,24 +526,25 @@ export default function AdminCoursesDirectory() {
                                         : "bg-gray-100 text-[#303a36]"
                                 }`}
                             >
-                                Move notes to another course
+                                {courseToDelete.notes > 0 ? "Move notes to another course" : "Delete course"}
                             </button>
 
                             <button
                                 type="button"
-                                onClick={() => setDeleteMode("archive")}
-                                className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                                    deleteMode === "archive"
+                                onClick={() => setDeleteMode("unverify")}
+                                disabled={courseToDelete.status === "Pending"}
+                                className={`rounded-full px-3 py-1 text-xs font-semibold disabled:hidden ${
+                                    deleteMode === "unverify"
                                         ? "bg-[#00A651] text-white"
                                         : "bg-gray-100 text-[#303a36]"
                                 }`}
                             >
-                                Archive instead
+                                Mark as pending instead
                             </button>
                         </div>
 
                         {/* Destination Course */}
-                        {deleteMode === "move" && (
+                        {deleteMode === "move" && courseToDelete.notes > 0 && (
                             <div>
                                 <label
                                     htmlFor="destination-course"
@@ -480,7 +566,7 @@ export default function AdminCoursesDirectory() {
                                         .filter(
                                             (course) =>
                                                 course.id !== courseToDelete.id &&
-                                                course.status === "Active"
+                                                course.status === "Verified"
                                         )
                                         .map((course) => course.code)}
                                     onChange={(code) => {
@@ -531,18 +617,23 @@ export default function AdminCoursesDirectory() {
                                 type="button"
                                 onClick={confirmDelete}
                                 disabled={
+                                    busy ||
                                     deleteConfirmation !== courseToDelete.code ||
-                                    deleteMode === "move"
+                                    (deleteMode === "move" &&
+                                        courseToDelete.notes > 0 &&
+                                        !destinationCourseId)
                                 }
                                 className={`rounded-md border px-4 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                                    deleteMode === "archive"
+                                    deleteMode === "unverify"
                                         ? "border-gray-300 bg-white text-[#303a36] hover:bg-gray-100"
                                         : "border-red-600 bg-red-600 text-white hover:bg-red-700"
                                 }`}
                             >
-                                {deleteMode === "archive"
-                                    ? "Archive Course"
-                                    : "Delete Course"}
+                                {deleteMode === "unverify"
+                                    ? "Mark as Pending"
+                                    : courseToDelete.status === "Pending"
+                                        ? "Reject Course"
+                                        : "Delete Course"}
                             </button>
                         </div>
                     </div>

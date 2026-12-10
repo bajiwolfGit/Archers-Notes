@@ -42,6 +42,12 @@ Start Test Context
     &{viewport}=    Create Dictionary    width=${VIEWPORT_WIDTH}    height=${VIEWPORT_HEIGHT}
     New Context    viewport=${viewport}
 
+# Pages behind the login (feed, search, posts) redirect guests to the landing page
+Start Signed In Test Context
+    [Arguments]    ${email}=${STUDENT_ONE}
+    Start Test Context
+    Sign In As    ${email}
+
 Open App
     [Arguments]    ${path}=/
     New Page    ${FRONTEND_URL}${path}
