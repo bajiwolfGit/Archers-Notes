@@ -21,6 +21,7 @@ Unliking A Post Restores The Count
     Search For    ${POST_UNDER_TEST}
     Click    ${LIKE_BUTTON}
     Get Text    ${LIKE_BUTTON}    ==    1
+    Get Attribute    ${LIKE_BUTTON}    aria-pressed    ==    true
     Click    ${LIKE_BUTTON}
     Get Text    ${LIKE_BUTTON}    ==    0
     Get Attribute    ${LIKE_BUTTON}    aria-pressed    ==    false
