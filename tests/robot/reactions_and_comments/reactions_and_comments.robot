@@ -11,18 +11,18 @@ ${NEW_COMMENT}         Comment written by the CI suite
 *** Test Cases ***
 Liking A Post Adds One To The Count
     Search For    ${POST_UNDER_TEST}
-    Get Text    ${LIKE_BUTTON}    ==    1
+    Get Text    ${LIKE_BUTTON}    ==    0
     Get Attribute    ${LIKE_BUTTON}    aria-pressed    ==    false
     Click    ${LIKE_BUTTON}
-    Get Text    ${LIKE_BUTTON}    ==    2
+    Get Text    ${LIKE_BUTTON}    ==    1
     Get Attribute    ${LIKE_BUTTON}    aria-pressed    ==    true
 
 Unliking A Post Restores The Count
     Search For    ${POST_UNDER_TEST}
     Click    ${LIKE_BUTTON}
-    Get Text    ${LIKE_BUTTON}    ==    2
-    Click    ${LIKE_BUTTON}
     Get Text    ${LIKE_BUTTON}    ==    1
+    Click    ${LIKE_BUTTON}
+    Get Text    ${LIKE_BUTTON}    ==    0
     Get Attribute    ${LIKE_BUTTON}    aria-pressed    ==    false
 
 Comment Button Opens The Post Page
