@@ -113,8 +113,9 @@ export default function PostDetails({
     const [showReportModal, setShowReportModal] = useState(false);
     const [showDeleteModal, setShowDeleteModal] = useState(false);
 
-    // Comments: number of new top-level comments reported by PostComments.
-    const [additionalComments, setAdditionalComments] = useState(0);
+    // Comments: the number PostComments reports once they load (replies
+    // included). Until then, the count that came with the post is shown.
+    const [commentCount, setCommentCount] = useState<number | null>(null);
 
     // Image preview: null means closed; a number selects the opening image.
     const [selectedImageIndex, setSelectedImageIndex] = useState<number | null>(
@@ -158,7 +159,7 @@ export default function PostDetails({
      * Cancellation of the native share sheet is not treated as an error.
      * @param commentId - Optional ID of the comment being shared.
      */
-    async function handleShare(commentId?: number) {
+    async function handleShare(commentId?: string) {
         const url = new URL(window.location.href);
 
         // Include the comment ID when sharing a specific comment
@@ -506,7 +507,7 @@ export default function PostDetails({
                                     />
 
                                     <span className="text-sm">
-                                        {post.comments + additionalComments}
+                                        {commentCount ?? post.comments}
                                     </span>
                                 </div>
                                 
@@ -590,15 +591,17 @@ export default function PostDetails({
                             {/* Comments */}
                             {isAdmin && (
                                 <h3 className="mb-4 mt-7 text-sm font-semibold text-[#303a36]">
-                                    Comments ({post.comments + additionalComments})
+                                    Comments ({commentCount ?? post.comments})
                                 </h3>
                             )}
 
                             <PostComments
+                                postId={String(post.id)}
+                                course={post.course}
                                 mode={mode}
                                 onShare={handleShare}
                                 onReport={() => setShowReportModal(true)}
-                                onCommentCountChange={setAdditionalComments}
+                                onCommentCountChange={setCommentCount}
                                 onOpenCommentMenu={() => setShowMoreMenu(false)}
                             />
                         </div>

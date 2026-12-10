@@ -27,7 +27,8 @@ export function postSelectFor(userId?: string) {
     },
     _count: {
       select: {
-        comments: true,
+        // Deleted comments are not counted
+        comments: { where: { deleted_at: null } },
         post_votes: { where: { value: { gt: 0 } } },
       },
     },

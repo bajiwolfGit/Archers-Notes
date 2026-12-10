@@ -31,10 +31,16 @@ interface RichTextEditorProps {
     content?: string;
     onChange?: (html: string) => void;
     onAttachmentsChange?: (attachments: EditorAttachment[]) => void;
+    // The editor is cleared after submitting, unless onSubmit returns (or
+    // resolves to) false, e.g. because saving failed
     onSubmit?: (
         html: string,
         attachments: EditorAttachment[]
-    ) => void;
+    ) => void | boolean | Promise<void | boolean>;
+    // Text of the comment submit button
+    submitLabel?: string;
+    // When given, a Cancel button is shown next to the submit button
+    onCancel?: () => void;
     resetKey?: number;
 }
 
@@ -109,6 +115,8 @@ export default function RichTextEditor({
     onChange,
     onAttachmentsChange,
     onSubmit,
+    submitLabel = "Comment",
+    onCancel,
     resetKey,
 }: RichTextEditorProps) {
     const imageInputRef = useRef<HTMLInputElement>(null);
@@ -117,6 +125,9 @@ export default function RichTextEditor({
     const [attachments, setAttachments] = useState<
         EditorAttachment[]
     >([]);
+
+    // True while onSubmit is still saving
+    const [isSubmitting, setIsSubmitting] = useState(false);
 
     const editor = useEditor({
         extensions: [
@@ -277,14 +288,22 @@ export default function RichTextEditor({
         onAttachmentsChange?.([]);
     }
 
-    function handleSubmit() {
-        if (!editor) return;
+    async function handleSubmit() {
+        if (!editor || isSubmitting) return;
 
         if (editor.isEmpty && attachments.length === 0) return;
 
-        onSubmit?.(editor.getHTML(), attachments);
+        setIsSubmitting(true);
 
-        clearEditor();
+        try {
+            const result = await onSubmit?.(editor.getHTML(), attachments);
+
+            if (result !== false) {
+                clearEditor();
+            }
+        } finally {
+            setIsSubmitting(false);
+        }
     }
 
     const isNotes = variant === "notes";
@@ -345,7 +364,7 @@ export default function RichTextEditor({
             <input
                 ref={fileInputRef}
                 type="file"
-                accept=".pdf,.doc,.docx,.ppt,.pptx,.txt"
+                accept=".pdf,.docx,.pptx,.xlsx"
                 multiple
                 onChange={handleFileUpload}
                 className="hidden"
@@ -546,15 +565,27 @@ export default function RichTextEditor({
                         </button>
                     )}
 
+                    {/* Cancel (when editing a comment) */}
+                    {!isNotes && onCancel && (
+                        <button
+                            type="button"
+                            onClick={onCancel}
+                            disabled={isSubmitting}
+                            className="px-2 py-1 text-xs text-gray-500 hover:underline"
+                        >
+                            Cancel
+                        </button>
+                    )}
+
                     {/* Comment Submit */}
                     {!isNotes && (
                         <button
                             type="button"
                             onClick={handleSubmit}
-                            disabled={!editor}
+                            disabled={!editor || isSubmitting}
                             className="rounded-full border border-[#00A651] px-3 py-1 text-xs text-[#00A651] hover:bg-green-50"
                         >
-                            Comment
+                            {submitLabel}
                         </button>
                     )}
                 </div>

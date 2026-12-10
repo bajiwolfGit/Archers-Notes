@@ -17,11 +17,16 @@
  * - Supports navigation to reply authors' profiles.
  * - Displays a visual thread line connecting replies.
  * - Sanitizes HTML content before rendering.
+ * - Lets users edit or delete their own replies (admins may
+ *   delete any reply), and marks edited replies.
  * - Uses callback functions to communicate user actions
  *   to the parent component.
  */
 
 "use client";
+
+// React state for the reply being edited.
+import { useState } from "react";
 
 // Next.js component for optimized image rendering.
 import Image from "next/image";
@@ -32,32 +37,14 @@ import Link from "next/link";
 // Library for sanitizing HTML content before rendering.
 import DOMPurify from "isomorphic-dompurify";
 
-/**
- * Reply Interface
- *
- * Defines the structure of a reply object.
- *
- * @property id - Unique identifier of the reply.
- * @property authorId - Unique identifier of the reply author.
- * @property name - Display name of the reply author.
- * @property course - Course or academic information of the author.
- * @property text - HTML-formatted content of the reply.
- * @property time - Relative time when the reply was posted.
- * @property likes - Number of likes received by the reply.
- * @property replies - Array of nested replies.
- *
- * The recursive replies property allows a reply
- * to contain additional replies.
- */
-interface Reply {
-    id: number;
-    authorId: number;
-    name: string;
-    course: string;
-    text: string;
-    time: string;
-    likes: number;
-    replies: Reply[];
+// Replies are comments too.
+import type { Comment } from "@/components/posts/comment-item";
+
+/** The plain text of a reply's HTML, for the edit input. */
+function plainText(html: string): string {
+    return (
+        new DOMParser().parseFromString(html, "text/html").body.textContent ?? ""
+    );
 }
 
 /**
@@ -67,6 +54,8 @@ interface Reply {
  *
  * @property commentId - ID of the parent comment.
  * @property replies - Array of replies associated with the comment.
+ * @property canReply - False for a deleted comment, which takes no replies.
+ * @property isAdmin - Whether the viewer is an admin (may delete any reply).
  * @property isCollapsed - Determines whether replies are hidden.
  * @property isReplying - Determines whether the reply input is visible.
  * @property replyText - Current text entered into the reply input.
@@ -74,17 +63,23 @@ interface Reply {
  * @property onToggleReply - Callback for showing or hiding the reply input.
  * @property onReplyTextChange - Callback for updating the reply input text.
  * @property onSubmitReply - Callback for submitting a reply.
+ * @property onEditReply - Saves an edited reply; resolves to true when saved.
+ * @property onDeleteReply - Deletes a reply.
  */
 interface CommentRepliesProps {
-    commentId: number;
-    replies: Reply[];
+    commentId: string;
+    replies: Comment[];
+    canReply: boolean;
+    isAdmin: boolean;
     isCollapsed: boolean;
     isReplying: boolean;
     replyText: string;
-    onToggleCollapse: (commentId: number) => void;
-    onToggleReply: (commentId: number) => void;
+    onToggleCollapse: (commentId: string) => void;
+    onToggleReply: (commentId: string) => void;
     onReplyTextChange: (text: string) => void;
-    onSubmitReply: (commentId: number) => void;
+    onSubmitReply: (commentId: string) => void;
+    onEditReply: (reply: Comment, text: string) => Promise<boolean>;
+    onDeleteReply: (reply: Comment) => void;
 }
 
 /**
@@ -122,6 +117,8 @@ interface CommentRepliesProps {
 export default function CommentReplies({
     commentId,
     replies,
+    canReply,
+    isAdmin,
     isCollapsed,
     isReplying,
     replyText,
@@ -129,7 +126,33 @@ export default function CommentReplies({
     onToggleReply,
     onReplyTextChange,
     onSubmitReply,
+    onEditReply,
+    onDeleteReply,
 }: CommentRepliesProps) {
+
+    // The reply being edited (if any) and its text.
+    const [editingId, setEditingId] = useState<string | null>(null);
+    const [editText, setEditText] = useState("");
+    const [isSaving, setIsSaving] = useState(false);
+
+    function startEditing(reply: Comment) {
+        setEditingId(reply.id);
+        setEditText(plainText(reply.body));
+    }
+
+    async function saveEdit(reply: Comment) {
+        if (!editText.trim() || isSaving) return;
+
+        setIsSaving(true);
+        try {
+            if (await onEditReply(reply, editText)) {
+                setEditingId(null);
+            }
+        } finally {
+            setIsSaving(false);
+        }
+    }
+
     return (
 
         /*
@@ -213,20 +236,22 @@ export default function CommentReplies({
                  * Displays a reply icon alongside
                  * the "Reply" label.
                  */}
-                <button
-                    type="button"
-                    onClick={() => onToggleReply(commentId)}
-                    className="inline-flex items-center gap-2 text-[11px] text-gray-400 hover:text-[#00A651]"
-                >
-                    <Image
-                        src="/assets/icons/reply.svg"
-                        alt=""
-                        width={16}
-                        height={14}
-                        className="shrink-0"
-                    />
-                    <span>Reply</span>
-                </button>
+                {canReply && (
+                    <button
+                        type="button"
+                        onClick={() => onToggleReply(commentId)}
+                        className="inline-flex items-center gap-2 text-[11px] text-gray-400 hover:text-[#00A651]"
+                    >
+                        <Image
+                            src="/assets/icons/reply.svg"
+                            alt=""
+                            width={16}
+                            height={14}
+                            className="shrink-0"
+                        />
+                        <span>Reply</span>
+                    </button>
+                )}
             </div>
 
             {/*
@@ -238,7 +263,7 @@ export default function CommentReplies({
              * component through replyText and
              * onReplyTextChange.
              */}
-            {isReplying && (
+            {isReplying && canReply && (
                 <div className="relative z-10 mt-3 ml-9 flex gap-2">
 
                     {/*
@@ -316,23 +341,33 @@ export default function CommentReplies({
                              * Otherwise, it points to the
                              * corresponding user's profile page.
                              */}
-                            <Link
-                                href={
-                                    reply.authorId === 1
-                                        ? "/profile"
-                                        : `/profile/${reply.authorId}`
-                                }
-                                aria-label={`View ${reply.name}'s profile`}
-                                className="shrink-0"
-                            >
+                            {reply.authorId !== null ? (
+                                <Link
+                                    href={
+                                        reply.isMine
+                                            ? "/profile"
+                                            : `/profile/${reply.authorId}`
+                                    }
+                                    aria-label={`View ${reply.name}'s profile`}
+                                    className="shrink-0"
+                                >
+                                    <Image
+                                        src="/assets/icons/profile.svg"
+                                        alt=""
+                                        width={32}
+                                        height={32}
+                                        className="h-8 w-8"
+                                    />
+                                </Link>
+                            ) : (
                                 <Image
                                     src="/assets/icons/profile.svg"
                                     alt=""
                                     width={32}
                                     height={32}
-                                    className="h-8 w-8"
+                                    className="h-8 w-8 shrink-0"
                                 />
-                            </Link>
+                            )}
 
                             {/*
                              * Reply Information:
@@ -340,7 +375,7 @@ export default function CommentReplies({
                              * course, posting time, and
                              * reply content.
                              */}
-                            <div>
+                            <div className="min-w-0 flex-1">
 
                                 {/*
                                  * Author Information Header:
@@ -358,16 +393,22 @@ export default function CommentReplies({
                                          * Uses the same routing
                                          * logic as the profile image.
                                          */}
-                                        <Link
-                                            href={
-                                                reply.authorId === 1
-                                                    ? "/profile"
-                                                    : `/profile/${reply.authorId}`
-                                            }
-                                            className="text-xs font-semibold hover:underline"
-                                        >
-                                            {reply.name}
-                                        </Link>
+                                        {reply.authorId !== null ? (
+                                            <Link
+                                                href={
+                                                    reply.isMine
+                                                        ? "/profile"
+                                                        : `/profile/${reply.authorId}`
+                                                }
+                                                className="text-xs font-semibold hover:underline"
+                                            >
+                                                {reply.name}
+                                            </Link>
+                                        ) : (
+                                            <span className="text-xs font-semibold">
+                                                {reply.name}
+                                            </span>
+                                        )}
 
                                         {/*
                                          * Author Course:
@@ -387,7 +428,29 @@ export default function CommentReplies({
                                      */}
                                     <span className="text-[10px] text-gray-500">
                                         {reply.time}
+                                        {reply.edited && " (edited)"}
                                     </span>
+
+                                    {/* Edit / Delete for the reply's author (admins may delete). */}
+                                    {editingId !== reply.id && reply.isMine && (
+                                        <button
+                                            type="button"
+                                            onClick={() => startEditing(reply)}
+                                            className="text-[11px] text-gray-400 hover:text-[#00A651]"
+                                        >
+                                            Edit
+                                        </button>
+                                    )}
+
+                                    {editingId !== reply.id && (reply.isMine || isAdmin) && (
+                                        <button
+                                            type="button"
+                                            onClick={() => onDeleteReply(reply)}
+                                            className="text-[11px] text-gray-400 hover:text-red-500"
+                                        >
+                                            Delete
+                                        </button>
+                                    )}
                                 </div>
 
                                 {/*
@@ -404,12 +467,46 @@ export default function CommentReplies({
                                  * Tailwind selectors apply formatting
                                  * to strong and em elements.
                                  */}
-                                <div
-                                    className="comment-content mt-3 break-words text-[11px] leading-relaxed [&_pre]:whitespace-pre-wrap [&_pre]:break-words [&_strong]:font-bold [&_em]:italic"
-                                    dangerouslySetInnerHTML={{
-                                        __html: DOMPurify.sanitize(reply.text),
-                                    }}
-                                />
+                                {editingId === reply.id ? (
+
+                                    /* Edit Input: same look as the reply input. */
+                                    <div className="mt-3 flex gap-2">
+                                        <input
+                                            type="text"
+                                            value={editText}
+                                            onChange={(event) =>
+                                                setEditText(event.target.value)
+                                            }
+                                            aria-label="Edit reply"
+                                            className="min-w-0 flex-1 rounded border border-gray-300 px-3 py-2 text-xs outline-none focus:border-[#00A651]"
+                                        />
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setEditingId(null)}
+                                            disabled={isSaving}
+                                            className="px-2 py-2 text-xs text-gray-500 hover:underline"
+                                        >
+                                            Cancel
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => saveEdit(reply)}
+                                            disabled={isSaving}
+                                            className="rounded bg-[#00A651] px-3 py-2 text-xs text-white"
+                                        >
+                                            Save
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <div
+                                        className="comment-content mt-3 break-words text-[11px] leading-relaxed [&_pre]:whitespace-pre-wrap [&_pre]:break-words [&_strong]:font-bold [&_em]:italic"
+                                        dangerouslySetInnerHTML={{
+                                            __html: DOMPurify.sanitize(reply.text),
+                                        }}
+                                    />
+                                )}
                             </div>
                         </div>
                     ))}
