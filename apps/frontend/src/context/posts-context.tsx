@@ -27,6 +27,7 @@ import {
     type ApiPost,
     type Draft,
 } from "@/lib/posts-api";
+import { dataUrlToFile, splitImages } from "@/lib/editor-images";
 import { fetchAdminNote } from "@/lib/admin-api";
 
 // Draft Interface
@@ -98,53 +99,6 @@ async function loadPostForEdit(postId: string): Promise<ApiPost> {
     }
 }
 
-// File extensions for images pasted into the editor
-const IMAGE_EXTENSIONS: Record<string, string> = {
-    "image/jpeg": "jpg",
-    "image/png": "png",
-    "image/webp": "webp",
-    "image/gif": "gif",
-};
-
-// The editor embeds new images as data URLs; this turns one back into a
-// file so it can be uploaded to the bucket
-function dataUrlToFile(dataUrl: string, index: number): File {
-    const comma = dataUrl.indexOf(",");
-    // Everything between "data:" and the comma, e.g. "image/png;base64"
-    const [mimeType, ...parameters] = dataUrl.slice(5, comma).split(";");
-    const content = dataUrl.slice(comma + 1);
-
-    const bytes = parameters.includes("base64")
-        ? Uint8Array.from(atob(content), (char) => char.charCodeAt(0))
-        : new TextEncoder().encode(decodeURIComponent(content));
-
-    const extension = IMAGE_EXTENSIONS[mimeType] ?? "bin";
-
-    return new File([bytes], `image-${index + 1}.${extension}`, {
-        type: mimeType,
-    });
-}
-
-// Take the post's images out of its HTML. These are new images (data URLs)
-// and images it already has: a draft reopens in the editor with its stored
-// images placed back inside the text.
-function splitImages(content: string, storedUrls: string[]) {
-    const container = document.createElement("div");
-    container.innerHTML = content;
-
-    const imageElements = Array.from(container.querySelectorAll("img")).filter(
-        (image) => {
-            const src = image.getAttribute("src") ?? "";
-            return src.startsWith("data:") || storedUrls.includes(src);
-        }
-    );
-
-    const images = imageElements.map((image) => image.getAttribute("src")!);
-
-    imageElements.forEach((image) => image.remove());
-
-    return { body: container.innerHTML, images };
-}
 
 export function PostsProvider({
     children,

@@ -19,7 +19,7 @@ import {
 
 // A form field sent once arrives as a single string, and as an array only
 // when it is repeated, so a single value is wrapped in an array.
-const toArray = ({ value }: { value: unknown }) =>
+export const toArray = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? [value] : value;
 
 // Every field is optional: whatever is left out stays as it is. New files

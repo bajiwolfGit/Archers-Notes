@@ -298,16 +298,20 @@ const DOCUMENT_TYPES: Record<string, { label: string; extension: string }> = {
 /**
  * The file's name, read from its bucket path.
  *
- * New files are stored as <user>/<post>/<random folder>/<file name>, so the
- * last part is the uploaded file's name. Older files were stored as
- * <user>/<post>/<random id>.<ext> and have no name, so they get a generic one.
+ * New files are stored as <user>/<post or comment>/<random folder>/<file name>
+ * in the post-files or comment-files bucket, so the last part is the uploaded
+ * file's name. Older post files were stored as <user>/<post>/<random id>.<ext>
+ * and have no name, so they get a generic one.
  */
+const FILE_BUCKETS = ["post-files", "comment-files"];
+
 function attachmentName(fileUrl: string, extension: string): string {
     try {
         const parts = new URL(fileUrl).pathname.split("/");
-        const inBucket = parts.slice(parts.indexOf("post-files") + 1);
+        const bucket = parts.findIndex((part) => FILE_BUCKETS.includes(part));
+        const inBucket = parts.slice(bucket + 1);
 
-        if (parts.includes("post-files") && inBucket.length === 4) {
+        if (bucket !== -1 && inBucket.length === 4) {
             return decodeURIComponent(inBucket[3]);
         }
     } catch {
@@ -318,7 +322,7 @@ function attachmentName(fileUrl: string, extension: string): string {
 }
 
 /** Converts a stored non-image file into a downloadable attachment. */
-function toAttachment(file: ApiPostFile): PostAttachment {
+export function toAttachment(file: ApiPostFile): PostAttachment {
     const type = DOCUMENT_TYPES[file.file_type ?? ""];
     const extension =
         type?.extension ??

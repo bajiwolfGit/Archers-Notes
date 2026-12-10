@@ -1,4 +1,7 @@
-import { postFilePathFromUrl } from './supabase-storage.service.js';
+import {
+  bucketFilePathFromUrl,
+  postFilePathFromUrl,
+} from './supabase-storage.service.js';
 
 const ORIGIN = 'https://demo.supabase.co';
 const BUCKET_URL = `${ORIGIN}/storage/v1/object/public/post-files/`;
@@ -25,5 +28,28 @@ describe('postFilePathFromUrl', () => {
     ]) {
       expect(postFilePathFromUrl(url, ORIGIN)).toBeNull();
     }
+  });
+});
+
+describe('bucketFilePathFromUrl', () => {
+  const COMMENT_BUCKET_URL = `${ORIGIN}/storage/v1/object/public/comment-files/`;
+
+  it('finds the path of a file in the comment-files bucket', () => {
+    expect(
+      bucketFilePathFromUrl(
+        `${COMMENT_BUCKET_URL}user/comment/r/my%20notes.pdf`,
+        ORIGIN,
+        'comment-files',
+      ),
+    ).toBe('user/comment/r/my notes.pdf');
+  });
+
+  it('does not mix up the two buckets', () => {
+    expect(
+      bucketFilePathFromUrl(`${BUCKET_URL}user/post/a.png`, ORIGIN, 'comment-files'),
+    ).toBeNull();
+    expect(
+      bucketFilePathFromUrl(`${COMMENT_BUCKET_URL}user/c/a.png`, ORIGIN, 'post-files'),
+    ).toBeNull();
   });
 });
