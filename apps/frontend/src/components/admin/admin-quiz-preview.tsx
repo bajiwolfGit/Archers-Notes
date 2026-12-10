@@ -104,7 +104,7 @@ function AdminQuizPreviewContent({
 	const [showRemove, setShowRemove] = useState(false);
 
 	const published = quiz.status === "published";
-	const author = users.find((user) => user.id === String(quiz.authorId));
+	const author = users.find((user) => user.id === quiz.authorId);
 
 	/** Unpublishes or republishes the quiz. */
 	function handleTogglePublished() {
