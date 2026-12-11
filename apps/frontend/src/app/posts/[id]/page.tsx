@@ -36,6 +36,9 @@ import { fetchPost, toPost } from "@/lib/posts-api";
 // Shared TypeScript shape for post data.
 import type { Post } from "@/components/home/post-card";
 
+// Tracks the posts you visited
+import RecentPostTracker from "@/components/home/recent-post-tracker";
+
 /**
  * PostPageProps Interface
  *
@@ -93,6 +96,8 @@ export default async function PostPage({
 
 	return (
 		<MainLayout>
+			<RecentPostTracker post={post} />
+			
 			{/* Main Content Container */}
 			<div className="relative w-full px-6 py-7">
 
