@@ -60,6 +60,7 @@ import { useLike } from "@/lib/use-like";
  * @property authorId - Author's user id; null when the comment is
  *                      deleted or anonymous.
  * @property name - Display name of the author.
+ * @property avatarUrl - Display the profile picture of hte author.
  * @property course - Shown under the author's name (the post's course).
  * @property body - The comment's HTML as saved, without its images.
  * @property text - HTML that is displayed: body plus stored images.
@@ -77,6 +78,7 @@ export interface Comment {
     id: string;
     authorId: string | null;
     name: string;
+    avatarUrl: string | null;
     course: string;
     body: string;
     text: string;
@@ -228,20 +230,20 @@ export default function CommentItem({
                         className="shrink-0"
                     >
                         <Image
-                            src="/assets/icons/profile.svg"
+                            src={comment.avatarUrl || "/assets/icons/profile.svg"}
                             alt=""
                             width={32}
                             height={32}
-                            className="h-8 w-8"
+                            className="h-8 w-8 rounded-full object-cover"
                         />
                     </Link>
                 ) : (
                     <Image
-                        src="/assets/icons/profile.svg"
+                        src={comment.avatarUrl || "/assets/icons/profile.svg"}
                         alt=""
                         width={32}
                         height={32}
-                        className="h-8 w-8 shrink-0"
+                        className="h-8 w-8 shrink-0 rounded-full object-cover"
                     />
                 )}
 

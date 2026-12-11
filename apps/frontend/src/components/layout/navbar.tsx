@@ -36,6 +36,8 @@ import { useEffect, useState } from "react";
 
 import { API_URL } from "@/lib/posts-api";
 
+import { authClient } from "@/lib/auth-client";
+
 /**
  * Navbar Component
  *
@@ -61,15 +63,9 @@ export default function Navbar({
         try {
             setIsSigningOut(true);
 
-            const response = await fetch(
-                `${process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000"}/api/auth/sign-out`,
-                {
-                    method: "POST",
-                    credentials: "include",
-                }
-            );
+            const { error } = await authClient.signOut();
 
-            if (!response.ok) {
+            if (error) {
                 throw new Error("Failed to sign out.");
             }
 

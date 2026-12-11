@@ -352,20 +352,20 @@ export default function CommentReplies({
                                     className="shrink-0"
                                 >
                                     <Image
-                                        src="/assets/icons/profile.svg"
+                                        src={reply.avatarUrl || "/assets/icons/profile.svg"}
                                         alt=""
                                         width={32}
                                         height={32}
-                                        className="h-8 w-8"
+                                        className="h-8 w-8 rounded-full object-cover"
                                     />
                                 </Link>
                             ) : (
                                 <Image
-                                    src="/assets/icons/profile.svg"
+                                    src={reply.avatarUrl || "/assets/icons/profile.svg"}
                                     alt=""
                                     width={32}
                                     height={32}
-                                    className="h-8 w-8 shrink-0"
+                                    className="h-8 w-8 shrink-0 rounded-full object-cover"
                                 />
                             )}
 

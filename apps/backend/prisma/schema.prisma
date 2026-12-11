@@ -29,30 +29,25 @@ model colleges {
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model comments {
-  comment_id     String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  post_id        String     @db.Uuid
-  user_id        String     @db.Uuid
-  parent_id      String?    @db.Uuid
+  comment_id     String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  post_id        String          @db.Uuid
+  user_id        String          @db.Uuid
+  parent_id      String?         @db.Uuid
   body           String
-  is_anonymous   Boolean    @default(false)
-  created_at     DateTime   @default(now()) @db.Timestamptz(6)
-  // Set by hand when the comment is edited (shown as "edited")
-  updated_at     DateTime?  @db.Timestamptz(6)
-  // Soft delete: the row stays so its replies and reports keep pointing to it
-  deleted_at     DateTime?  @db.Timestamptz(6)
-  comments       comments?  @relation("commentsTocomments", fields: [parent_id], references: [comment_id], onDelete: Cascade, onUpdate: NoAction)
-  other_comments comments[] @relation("commentsTocomments")
-  posts          posts      @relation(fields: [post_id], references: [post_id], onDelete: Cascade, onUpdate: NoAction)
-  users          users      @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  is_anonymous   Boolean         @default(false)
+  created_at     DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime?       @db.Timestamptz(6)
+  deleted_at     DateTime?       @db.Timestamptz(6)
+  comment_files  comment_files[]
+  comment_votes  comment_votes[]
+  comments       comments?       @relation("commentsTocomments", fields: [parent_id], references: [comment_id], onDelete: Cascade, onUpdate: NoAction)
+  other_comments comments[]      @relation("commentsTocomments")
+  posts          posts           @relation(fields: [post_id], references: [post_id], onDelete: Cascade, onUpdate: NoAction)
+  users          users           @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  notifications  notifications[]
   reports        reports[]
-
-  notifications notifications[]
-  comment_votes comment_votes[]
-  comment_files comment_files[]
 }
 
-// Files attached to a comment. file_url is the file's public URL in the
-// Supabase "comment-files" bucket.
 model comment_files {
   file_id    String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   comment_id String   @db.Uuid
@@ -62,25 +57,23 @@ model comment_files {
 }
 
 model comment_votes {
-  user_id    String @db.Uuid
-  comment_id String @db.Uuid
-  value      Int    @db.SmallInt
-
-  comments comments @relation(fields: [comment_id], references: [comment_id], onDelete: Cascade, onUpdate: NoAction)
-  users    users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user_id    String   @db.Uuid
+  comment_id String   @db.Uuid
+  value      Int      @db.SmallInt
+  comments   comments @relation(fields: [comment_id], references: [comment_id], onDelete: Cascade, onUpdate: NoAction)
+  users      users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([user_id, comment_id])
 }
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model courses {
-  course_id   Int     @id @default(autoincrement())
-  college_id  Int
-  code        String  @unique @db.VarChar(20)
-  name        String  @db.VarChar(150)
-  is_verified Boolean @default(false)
-  created_by  String? @db.Uuid
-
+  course_id    Int            @id @default(autoincrement())
+  college_id   Int
+  code         String         @unique @db.VarChar(20)
+  name         String         @db.VarChar(150)
+  is_verified  Boolean        @default(false)
+  created_by   String?        @db.Uuid
   colleges     colleges       @relation(fields: [college_id], references: [college_id], onDelete: NoAction, onUpdate: NoAction)
   users        users?         @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
   posts        posts[]
@@ -122,22 +115,21 @@ model post_votes {
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model posts {
-  post_id    String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id    String       @db.Uuid
-  course_id  Int
-  header     String       @db.VarChar(200)
-  body       String?
-  status     post_status  @default(draft)
-  created_at DateTime     @default(now()) @db.Timestamptz(6)
-  updated_at DateTime     @default(now()) @db.Timestamptz(6)
-  comments   comments[]
-  post_files post_files[]
-  post_votes post_votes[]
-  courses    courses      @relation(fields: [course_id], references: [course_id], onDelete: NoAction, onUpdate: NoAction)
-  users      users        @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  reports    reports[]
-
+  post_id       String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id       String          @db.Uuid
+  course_id     Int
+  header        String          @db.VarChar(200)
+  body          String?
+  status        post_status     @default(draft)
+  created_at    DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime        @default(now()) @db.Timestamptz(6)
+  comments      comments[]
   notifications notifications[]
+  post_files    post_files[]
+  post_votes    post_votes[]
+  courses       courses         @relation(fields: [course_id], references: [course_id], onDelete: NoAction, onUpdate: NoAction)
+  users         users           @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reports       reports[]
   saved_notes   saved_notes[]
 }
 
@@ -145,9 +137,8 @@ model saved_notes {
   user_id    String   @db.Uuid
   post_id    String   @db.Uuid
   created_at DateTime @default(now()) @db.Timestamptz(6)
-
-  users users @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  posts posts @relation(fields: [post_id], references: [post_id], onDelete: Cascade)
+  posts      posts    @relation(fields: [post_id], references: [post_id], onDelete: Cascade)
+  users      users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
   @@id([user_id, post_id])
   @@index([post_id])
@@ -156,23 +147,140 @@ model saved_notes {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model reports {
-  report_id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  reporter_id      String   @db.Uuid
-  post_id          String?  @db.Uuid
-  comment_id       String?  @db.Uuid
-  reported_user_id String?  @db.Uuid
+  report_id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reporter_id      String    @db.Uuid
+  post_id          String?   @db.Uuid
+  comment_id       String?   @db.Uuid
   reason           String
-  status           String   @default("open") @db.VarChar(20)
-  created_at       DateTime @default(now()) @db.Timestamptz(6)
+  status           String    @default("open") @db.VarChar(20)
+  created_at       DateTime  @default(now()) @db.Timestamptz(6)
+  reported_user_id String?   @db.Uuid
+  comments         comments? @relation(fields: [comment_id], references: [comment_id], onDelete: NoAction, onUpdate: NoAction)
+  posts            posts?    @relation(fields: [post_id], references: [post_id], onDelete: NoAction, onUpdate: NoAction)
+  reported_user    users?    @relation("ReportReportedUser", fields: [reported_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users            users     @relation("ReportReporter", fields: [reporter_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
-  comments comments? @relation(fields: [comment_id], references: [comment_id], onDelete: NoAction, onUpdate: NoAction)
-  posts    posts?    @relation(fields: [post_id], references: [post_id], onDelete: NoAction, onUpdate: NoAction)
+  notifications notifications[]
+}
 
-  // User who submitted the report
-  users users @relation("ReportReporter", fields: [reporter_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+model notifications {
+  notification_id String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recipient_id    String            @db.Uuid
+  actor_id        String?           @db.Uuid
+  type            notification_type
+  post_id         String?           @db.Uuid
+  comment_id      String?           @db.Uuid
+  report_id       String?           @db.Uuid
+  is_read         Boolean           @default(false)
+  created_at      DateTime          @default(now()) @db.Timestamptz(6)
+  actor           users?            @relation("NotificationActor", fields: [actor_id], references: [id], onDelete: SetNull)
+  comment         comments?         @relation(fields: [comment_id], references: [comment_id], onDelete: Cascade)
+  post            posts?            @relation(fields: [post_id], references: [post_id], onDelete: Cascade)
+  report          reports?          @relation(fields: [report_id], references: [report_id], onDelete: Cascade)
+  recipient       users             @relation("NotificationRecipient", fields: [recipient_id], references: [id], onDelete: Cascade)
 
-  // User being reported
-  reported_user users? @relation("ReportReportedUser", fields: [reported_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  @@index([recipient_id, created_at])
+  @@index([recipient_id, is_read])
+  @@index([post_id])
+  @@index([comment_id])
+  @@index([report_id])
+}
+
+model users {
+  id                                  String          @id @default(dbgenerated("gen_random_uuid()")) @map("user_id") @db.Uuid
+  username                            String          @unique @db.VarChar(50)
+  gmail                               String          @unique @db.VarChar(255)
+  social_links                        Json?
+  bio                                 String?
+  avatar_url                          String?
+  role                                user_role       @default(student)
+  created_at                          DateTime        @default(now()) @db.Timestamptz(6)
+  emailVerified                       Boolean         @default(false)
+  name                                String
+  updatedAt                           DateTime        @updatedAt
+  college_id                          Int?
+  cover_url                           String?
+  batch_id                            Int?
+  program                             String?
+  comment_notifications               Boolean         @default(true)
+  email_notifications                 Boolean         @default(false)
+  in_app_notifications                Boolean         @default(true)
+  accounts                            Account[]
+  audit_logs                          audit_logs[]
+  comment_votes                       comment_votes[]
+  comments                            comments[]
+  courses                             courses[]
+  follows_follows_follower_idTousers  follows[]       @relation("follows_follower_idTousers")
+  follows_follows_following_idTousers follows[]       @relation("follows_following_idTousers")
+  sent_notifications                  notifications[] @relation("NotificationActor")
+  received_notifications              notifications[] @relation("NotificationRecipient")
+  post_votes                          post_votes[]
+  posts                               posts[]
+  reports_received                    reports[]       @relation("ReportReportedUser")
+  reports_submitted                   reports[]       @relation("ReportReporter")
+  saved_notes                         saved_notes[]
+  sessions                            Session[]
+  user_courses                        user_courses[]
+  colleges                            colleges?       @relation(fields: [college_id], references: [college_id])
+
+  @@map("users")
+}
+
+model user_courses {
+  user_id   String  @db.Uuid
+  course_id Int
+  courses   courses @relation(fields: [course_id], references: [course_id], onDelete: Cascade)
+  users     users   @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@id([user_id, course_id])
+  @@index([course_id])
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String   @db.Uuid
+  user      users    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id @default(uuid())
+  accountId             String
+  providerId            String
+  userId                String    @db.Uuid
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  user                  users     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id @default(uuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
 }
 
 enum post_status {
@@ -193,144 +301,7 @@ enum notification_type {
   reply
   upvote
   follow
-}
-
-model notifications {
-  notification_id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-
-  recipient_id String  @db.Uuid
-  actor_id     String? @db.Uuid
-
-  type notification_type
-
-  post_id    String? @db.Uuid
-  comment_id String? @db.Uuid
-
-  is_read    Boolean  @default(false)
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-
-  recipient users  @relation("NotificationRecipient", fields: [recipient_id], references: [id], onDelete: Cascade)
-  actor     users? @relation("NotificationActor", fields: [actor_id], references: [id], onDelete: SetNull)
-
-  post    posts?    @relation(fields: [post_id], references: [post_id], onDelete: Cascade)
-  comment comments? @relation(fields: [comment_id], references: [comment_id], onDelete: Cascade)
-
-  @@index([recipient_id, created_at])
-  @@index([recipient_id, is_read])
-  @@index([post_id])
-  @@index([comment_id])
-}
-
-// Modified user table
-model users {
-  // Shared identity
-  id            String  @id @default(dbgenerated("gen_random_uuid()")) @map("user_id") @db.Uuid
-  name          String
-  gmail         String  @unique @db.VarChar(255)
-  emailVerified Boolean @default(false)
-
-  // Application profile
-  username   String    @unique @db.VarChar(50)
-  bio        String?
-  avatar_url String?
-  cover_url  String?
-  role       user_role @default(student)
-
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt  DateTime @updatedAt
-
-  // Better Auth relations
-  sessions Session[]
-  accounts Account[]
-
-  // Existing application relations
-  audit_logs                          audit_logs[]
-  comments                            comments[]
-  comment_votes                       comment_votes[]
-  courses                             courses[]
-  follows_follows_follower_idTousers  follows[]       @relation("follows_follower_idTousers")
-  follows_follows_following_idTousers follows[]       @relation("follows_following_idTousers")
-  post_votes                          post_votes[]
-  posts                               posts[]
-  saved_notes                         saved_notes[]
-  // Academic Relations
-  college_id                          Int?
-  colleges                            colleges?       @relation(fields: [college_id], references: [college_id])
-  user_courses                        user_courses[]
-  batch_id                            Int?
-  program                             String?
-  // Reports
-  reports_submitted                   reports[]       @relation("ReportReporter")
-  reports_received                    reports[]       @relation("ReportReportedUser")
-
-  // Notification Preferences
-  in_app_notifications  Boolean @default(true)
-  email_notifications   Boolean @default(false)
-  comment_notifications Boolean @default(true)
-
-  received_notifications notifications[] @relation("NotificationRecipient")
-  sent_notifications     notifications[] @relation("NotificationActor")
-
-  @@map("users")
-}
-
-model user_courses {
-  user_id   String @db.Uuid
-  course_id Int
-
-  users   users   @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  courses courses @relation(fields: [course_id], references: [course_id], onDelete: Cascade)
-
-  @@id([user_id, course_id])
-  @@index([course_id])
-}
-
-// Better-auth tables
-
-model Session {
-  id        String   @id @default(uuid())
-  expiresAt DateTime
-  token     String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  ipAddress String?
-  userAgent String?
-  userId    String   @db.Uuid
-  user      users    @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([token])
-  @@index([userId])
-  @@map("session")
-}
-
-model Account {
-  id                    String    @id @default(uuid())
-  accountId             String
-  providerId            String
-  userId                String    @db.Uuid
-  user                  users     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  accessToken           String?
-  refreshToken          String?
-  idToken               String?
-  accessTokenExpiresAt  DateTime?
-  refreshTokenExpiresAt DateTime?
-  scope                 String?
-  password              String?
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
-
-  @@index([userId])
-  @@map("account")
-}
-
-model Verification {
-  id         String   @id @default(uuid())
-  identifier String
-  value      String
-  expiresAt  DateTime
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-
-  @@index([identifier])
-  @@map("verification")
+  post_report
+  comment_report
+  user_report
 }
