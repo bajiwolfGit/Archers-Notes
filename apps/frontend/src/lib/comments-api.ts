@@ -142,6 +142,7 @@ export function toComment(apiComment: ApiComment, course: string): Comment {
     return {
         id: apiComment.comment_id,
         authorId: apiComment.author?.id ?? null,
+        avatarUrl: apiComment.author?.avatar_url ?? null,
         name: apiComment.deleted
             ? "[deleted]"
             : apiComment.author?.name ?? "Anonymous",
