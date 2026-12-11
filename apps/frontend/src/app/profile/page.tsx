@@ -36,6 +36,7 @@ interface UserProfileResponse {
   gmail: string;
   username: string;
   bio: string | null;
+  social_links: Record<string, string> | null;
   avatar_url: string | null;
   cover_url: string | null;
   created_at: string;
@@ -122,6 +123,7 @@ export default function ProfilePage() {
           email: user.gmail,
           subtitle: subtitleParts.join(" · "),
           bio: user.bio ?? "",
+          social_links: user.social_links ?? {},
           avatar: user.avatar_url,
           cover: user.cover_url,
           createdAt: user.created_at,

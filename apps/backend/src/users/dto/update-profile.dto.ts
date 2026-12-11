@@ -3,6 +3,7 @@ import {
   IsOptional,
   IsString,
   IsBoolean,
+  IsObject,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -43,4 +44,8 @@ export class UpdateProfileDto {
   @IsOptional()
   @IsBoolean()
   comment_notifications?: boolean;
+
+  @IsOptional()
+  @IsObject()
+  social_links?: Record<string, string>;
 }
