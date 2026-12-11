@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import type { ProfileData, Course } from "./profile-types";
 import { API_URL } from "@/lib/posts-api";
+import { useOptionalSavedCourses } from "@/context/saved-courses-context";
 
 interface EditProfileModalProps {
 	profile: ProfileData;
@@ -16,6 +17,9 @@ export default function EditProfileModal({
 	onClose,
 	onSave,
 }: EditProfileModalProps) {
+	// The sidebar's course list, refreshed after courses change
+	const savedCourses = useOptionalSavedCourses();
+
 	const [draft, setDraft] = useState<ProfileData>(() => ({
 		...profile,
 		courses: [...profile.courses],
@@ -48,7 +52,7 @@ export default function EditProfileModal({
 	useEffect(() => {
   		async function fetchCourses() {
     		try {
-      			const response = await fetch(`${API_URL}/courses`, {
+      			const response = await fetch(`${API_URL}/courses/verified`, {
         		credentials: "include",
       	});
 
@@ -208,6 +212,11 @@ export default function EditProfileModal({
 
 			if (responses.some((response) => !response.ok)) {
 			throw new Error("Failed to update courses.");
+			}
+
+			// The sidebar's "Courses" list is the same list
+			if (courseRequests.length > 0) {
+				void savedCourses?.refreshSavedCourses().catch(() => {});
 			}
 
 			// Upload the new profile picture, if one was selected.

@@ -25,7 +25,13 @@ export class UsersController {
     return this.usersService.updateProfile(user.id, dto);
   }
 
-  // Add a course to the logged-in user's profile
+  // The logged-in user's courses (sidebar "Courses" list), sorted by code
+  @Get('me/courses')
+  getMyCourses(@CurrentUser() user: AuthUser<typeof auth>) {
+    return this.usersService.listCourses(user.id);
+  }
+
+  // Add a verified course to the logged-in user's courses
   @Post('me/courses')
   addCourse(
     @CurrentUser() user: AuthUser<typeof auth>,

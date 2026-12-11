@@ -18,6 +18,8 @@ import { QuizzesProvider } from "@/context/quizzes-context";
 
 import { SavedNotesProvider } from "@/context/saved-notes-context";
 
+import { SavedCoursesProvider } from "@/context/saved-courses-context";
+
 interface MainLayoutProps {
     children: ReactNode;
 }
@@ -41,7 +43,9 @@ export default function MainLayout({ children }: MainLayoutProps) {
         <PostsProvider>
             <QuizzesProvider>
                 <SavedNotesProvider>
-                    <MainLayoutContent>{children}</MainLayoutContent>
+                    <SavedCoursesProvider>
+                        <MainLayoutContent>{children}</MainLayoutContent>
+                    </SavedCoursesProvider>
                 </SavedNotesProvider>
             </QuizzesProvider>
         </PostsProvider>

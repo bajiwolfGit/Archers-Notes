@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SupabaseStorageService, type ImageType } from '../storage/supabase-storage.service.js';
 import type { Express } from 'express';
@@ -226,15 +226,35 @@ async uploadImage(
   return this.getProfile(userId);
 }
 
-// Add a course to the user's profile
+// The logged-in user's courses: the sidebar's "Courses" list, which is
+// also the list of courses on their profile. Sorted by code.
+async listCourses(userId: string) {
+  const rows = await this.prisma.user_courses.findMany({
+    where: { user_id: userId },
+    select: {
+      courses: { select: { course_id: true, code: true, name: true } },
+    },
+    orderBy: { courses: { code: 'asc' } },
+  });
+
+  return rows.map((row) => row.courses);
+}
+
+// Add a course to the user's courses (profile and sidebar)
 async addCourse(userId: string, courseId: number) {
   // Make sure the selected course exists
   const course = await this.prisma.courses.findUnique({
     where: { course_id: courseId },
+    select: { is_verified: true },
   });
 
   if (!course) {
     throw new NotFoundException('Course not found');
+  }
+
+  // Courses waiting for admin review cannot be saved yet
+  if (!course.is_verified) {
+    throw new BadRequestException('Only verified courses can be saved');
   }
 
   // Add the course, or leave it unchanged if already selected

@@ -9,7 +9,8 @@
  * Features:
  * - Provides a button for opening the Create Post modal.
  * - Displays navigation links to the application's main sections.
- * - Supports expandable and collapsible course listings.
+ * - Lists the user's saved courses (saved from search or a course
+ *   page; the same list as the courses on their profile).
  * - Supports expandable and collapsible saved notes listings.
  * - Provides navigation to individual course pages.
  * - Provides navigation to individual saved notes.
@@ -19,7 +20,7 @@
 "use client";
 
 // React hook for managing component state.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 // Next.js component for optimized image rendering.
 import Image from "next/image";
@@ -30,7 +31,7 @@ import Link from "next/link";
 // Reusable component for displaying sidebar navigation buttons.
 import SidebarButton from "../ui/sidebar-button";
 
-// Import the component for adding new courses.
+// Form for asking admins to add a new course.
 import AddCourseModal from "./add-course-modal";
 
 // Reusable footer displayed below the sidebar navigation.
@@ -39,29 +40,8 @@ import SidebarFooter from "./sidebar-footer";
 // Saved Notes
 import { useSavedNotes } from "@/context/saved-notes-context";
 
-/**
- * Courses Data
- *
- * Contains a predefined list of courses displayed
- * in the expandable Courses section.
- *
- * Each course is represented by its course code.
- *
- * Currently uses static mock data.
- */
-const defaultCourses = [
-    { code: "CSADPRG", name: "CSADPRG" },
-    { code: "CSARCH1", name: "CSARCH1" },
-    { code: "CSNETWK", name: "CSNETWK" },
-    { code: "DATA103", name: "DATA103" },
-];
-
-interface Course {
-    code: string;
-    name: string;
-}
-
-const COURSES_STORAGE_KEY = "archers-notes-courses";
+// Saved Courses
+import { useSavedCourses } from "@/context/saved-courses-context";
 
 /**
  * SidebarProps Interface
@@ -119,78 +99,9 @@ export default function Sidebar({ onOpenPostNotes }: SidebarProps) {
 	// Controls the Add Course popup.
 	const [isAddCourseOpen, setIsAddCourseOpen] = useState(false);
 
-	// Stores the user's courses.
-	const [courses, setCourses] = useState<Course[]>(defaultCourses);
+	// The user's saved courses, loaded from the backend.
+	const { savedCourses, isLoaded: coursesLoaded } = useSavedCourses();
 
-	// Prevents overwriting saved courses before loading finishes.
-	const [coursesLoaded, setCoursesLoaded] = useState(false);
-
-	// Load saved courses when the sidebar mounts.
-	useEffect(() => {
-		try {
-			const storedCourses = localStorage.getItem(COURSES_STORAGE_KEY);
-
-			if (storedCourses) {
-				const parsedCourses = JSON.parse(storedCourses);
-
-				if (Array.isArray(parsedCourses)) {
-					setCourses(parsedCourses);
-				}
-			}
-		} catch (error) {
-			console.error("Failed to load courses:", error);
-		} finally {
-			setCoursesLoaded(true);
-		}
-	}, []);
-
-	// Save courses whenever they change.
-	useEffect(() => {
-		if (!coursesLoaded) return;
-
-		try {
-			localStorage.setItem(
-				COURSES_STORAGE_KEY,
-				JSON.stringify(courses)
-			);
-		} catch (error) {
-			console.error("Failed to save courses:", error);
-		}
-	}, [courses, coursesLoaded]);
-
-	// Add a new course and prevent duplicates.
-	function handleAddCourse(code: string, name: string): boolean {
-		if (
-			courses.some(
-				(course) => course.code.toLowerCase() === code.toLowerCase()
-			)
-		) {
-			return false;
-		}
-
-		const updatedCourses = [
-			...courses,
-			{ code, name },
-		];
-
-		// Update the sidebar.
-		setCourses(updatedCourses);
-
-		// Persist the updated courses.
-		localStorage.setItem(
-			COURSES_STORAGE_KEY,
-			JSON.stringify(updatedCourses)
-		);
-
-		// Notify other components that courses have changed.
-		window.dispatchEvent(new Event("courses-updated"));
-
-		// Ensure the Courses section is expanded.
-		setCoursesOpen(true);
-
-		return true;
-	}
-	
 	return (
 		/*
 		 * Sidebar Container:
@@ -324,9 +235,15 @@ export default function Sidebar({ onOpenPostNotes }: SidebarProps) {
 						*/}
 						{coursesOpen && (
 							<div className="ml-14 mt-4 space-y-1 text-xs">
-								{courses.map((course) => (
+								{coursesLoaded && savedCourses.length === 0 && (
+									<p className="px-1 py-2 text-gray-400">
+										No saved courses yet.
+									</p>
+								)}
+
+								{savedCourses.map((course) => (
 									<Link
-										key={course.code}
+										key={course.course_id}
 										href={`/main/courses/${course.code.toLowerCase()}`}
 										title={course.name}
 										className="block rounded px-1 py-2 hover:bg-gray-100"
@@ -472,7 +389,6 @@ export default function Sidebar({ onOpenPostNotes }: SidebarProps) {
 			{isAddCourseOpen && (
 				<AddCourseModal
 					onClose={() => setIsAddCourseOpen(false)}
-					onAddCourse={handleAddCourse}
 				/>
 			)}
     	</>

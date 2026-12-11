@@ -1,22 +1,57 @@
 
+/**
+ * File: components/layout/add-course-modal.tsx
+ *
+ * Description:
+ * Form for asking the admins to add a course that is not in Archer's Notes
+ * yet. The course is saved unverified ("Pending" on the admin Courses page).
+ * Once an admin verifies it, it shows up in search and can be saved.
+ */
+
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 
+import {
+    fetchColleges,
+    requestCourse,
+    type College,
+} from "@/lib/courses-api";
+
 interface AddCourseModalProps {
     onClose: () => void;
-    onAddCourse: (code: string, name: string) => boolean;
 }
 
-export default function AddCourseModal({
-    onClose,
-    onAddCourse,
-}: AddCourseModalProps) {
+export default function AddCourseModal({ onClose }: AddCourseModalProps) {
     const [courseCode, setCourseCode] = useState("");
     const [courseName, setCourseName] = useState("");
+    const [collegeId, setCollegeId] = useState("");
+    const [colleges, setColleges] = useState<College[]>([]);
     const [error, setError] = useState("");
     const [mounted, setMounted] = useState(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    // Code of the course that was sent for review; shows the confirmation
+    const [requestedCode, setRequestedCode] = useState<string | null>(null);
+
+    // Load the colleges for the College dropdown
+    useEffect(() => {
+        let isCurrent = true;
+
+        fetchColleges()
+            .then((list) => {
+                if (isCurrent) setColleges(list);
+            })
+            .catch((loadError) => {
+                console.error("Failed to load colleges:", loadError);
+                if (isCurrent) setError("Colleges could not be loaded.");
+            });
+
+        return () => {
+            isCurrent = false;
+        };
+    }, []);
 
     useEffect(() => {
         setMounted(true);
@@ -38,25 +73,39 @@ export default function AddCourseModal({
         };
     }, [onClose]);
 
-    function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    async function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+
+        if (isSubmitting) return;
 
         const code = courseCode.trim().toUpperCase();
         const name = courseName.trim();
 
-        if (!code || !name) {
+        if (!code || !name || !collegeId) {
             setError("Please fill in all fields.");
             return;
         }
 
-        const success = onAddCourse(code, name);
+        setIsSubmitting(true);
 
-        if (!success) {
-            setError("This course already exists.");
-            return;
+        try {
+            const course = await requestCourse({
+                code,
+                name,
+                college_id: Number(collegeId),
+            });
+
+            setRequestedCode(course.code);
+        } catch (requestError) {
+            // e.g. "This course already exists. Search for it to save it..."
+            setError(
+                requestError instanceof Error
+                    ? requestError.message
+                    : "The course could not be sent."
+            );
+        } finally {
+            setIsSubmitting(false);
         }
-
-        onClose();
     }
 
     if (!mounted) return null;
@@ -95,7 +144,30 @@ export default function AddCourseModal({
                     </button>
                 </div>
 
-                {/* Course Form */}
+                {requestedCode !== null ? (
+
+                    /* Confirmation after the course was sent for review */
+                    <div className="space-y-5">
+                        <p role="status" className="text-sm text-gray-700">
+                            {requestedCode} was sent to the admins for review.
+                            Once it is verified, you can find it in search and
+                            save it to your courses.
+                        </p>
+
+                        <div className="flex justify-end pt-3">
+                            <button
+                                type="button"
+                                onClick={onClose}
+                                className="rounded-md bg-green-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-700"
+                            >
+                                Close
+                            </button>
+                        </div>
+                    </div>
+
+                ) : (
+
+                /* Course Form */
                 <form onSubmit={handleSubmit} className="space-y-5">
                     <div>
                         <label
@@ -114,7 +186,7 @@ export default function AddCourseModal({
                                 setError("");
                             }}
                             placeholder="e.g. CS1130"
-                            maxLength={30}
+                            maxLength={20}
                             autoFocus
                             className="w-full rounded-md border border-gray-300 px-4 py-3 text-sm outline-none focus:border-green-600"
                         />
@@ -137,9 +209,40 @@ export default function AddCourseModal({
                                 setError("");
                             }}
                             placeholder="e.g. Introduction to Computing"
-                            maxLength={100}
+                            maxLength={150}
                             className="w-full rounded-md border border-gray-300 px-4 py-3 text-sm outline-none focus:border-green-600"
                         />
+                    </div>
+
+                    <div>
+                        <label
+                            htmlFor="course-college"
+                            className="mb-2 block text-sm font-medium text-gray-700"
+                        >
+                            College
+                        </label>
+
+                        <select
+                            id="course-college"
+                            value={collegeId}
+                            onChange={(event) => {
+                                setCollegeId(event.target.value);
+                                setError("");
+                            }}
+                            className="w-full rounded-md border border-gray-300 bg-white px-4 py-3 text-sm outline-none focus:border-green-600"
+                        >
+                            <option value="" disabled>
+                                Select a college
+                            </option>
+                            {colleges.map((college) => (
+                                <option
+                                    key={college.college_id}
+                                    value={college.college_id}
+                                >
+                                    {college.name}
+                                </option>
+                            ))}
+                        </select>
                     </div>
 
                     {error && (
@@ -160,12 +263,14 @@ export default function AddCourseModal({
 
                         <button
                             type="submit"
-                            className="rounded-md bg-green-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-700"
+                            disabled={isSubmitting}
+                            className="rounded-md bg-green-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-60"
                         >
                             Add Course
                         </button>
                     </div>
                 </form>
+                )}
             </div>
         </div>,
         document.body

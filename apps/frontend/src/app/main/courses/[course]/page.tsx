@@ -15,13 +15,15 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 
 import MainLayout from "@/components/layout/main-layout";
 import FeedTabs from "@/components/home/feed-tabs";
 import NotesFeed from "@/components/home/notes-feed";
 import RecentPosts from "@/components/home/recent-posts";
+import SaveCourseButton from "@/components/courses/save-course-button";
+import { fetchCourses, type ApiCourse } from "@/lib/posts-api";
 
 export default function CoursePage() {
 
@@ -36,6 +38,29 @@ export default function CoursePage() {
     // Converts the course code to uppercase for display.
     const course = params.course.toUpperCase();
 
+    // The verified course with this code, if there is one (for Save).
+    const [courseInfo, setCourseInfo] = useState<ApiCourse | null>(null);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        fetchCourses()
+            .then((courses) => {
+                if (cancelled) return;
+                setCourseInfo(
+                    courses.find((item) => item.code.toUpperCase() === course) ??
+                        null
+                );
+            })
+            .catch((error) => {
+                console.error("Failed to load courses:", error);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [course]);
+
     return (
         <MainLayout>
             {/* Main Content Container */}
@@ -44,10 +69,19 @@ export default function CoursePage() {
                 {/* Center Course Feed */}
                 <div className="relative left-1/2 w-full max-w-[480px] -translate-x-[calc(50%+111px)]">
 
-                    {/* Course Heading */}
-                    <h1 className="text-xl font-semibold text-[#343B36]">
-                        {course}
-                    </h1>
+                    {/* Course Heading, with Save for verified courses */}
+                    <div className="flex items-center justify-between gap-3">
+                        <h1 className="text-xl font-semibold text-[#343B36]">
+                            {course}
+                        </h1>
+
+                        {courseInfo && (
+                            <SaveCourseButton
+                                courseId={courseInfo.course_id}
+                                courseCode={courseInfo.code}
+                            />
+                        )}
+                    </div>
 
                     <p className="mt-2 text-sm text-gray-500">
                         Notes under {course}

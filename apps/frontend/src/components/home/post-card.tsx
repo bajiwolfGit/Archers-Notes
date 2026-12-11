@@ -10,7 +10,7 @@
  * - Provides owner-only edit and delete actions.
  * - Allows reporting posts by other users.
  * - Displays image thumbnails and a full-size image preview.
- * - Supports local like, bookmark, and pin display state.
+ * - Supports like and bookmark state.
  * - Shares a post through the Web Share API or copies its URL.
  */
 
@@ -139,10 +139,6 @@ export default function PostCard({
 
 	// Index of the image currently open in the preview; null closes it.
 	const [selectedImageIndex, setSelectedImageIndex] = useState<number | null>(null);
-	
-	// Local pin indicator (currently not toggled by the pin button).
-	const [isPinned, setIsPinned] = useState(false);
-
 
 	// Visibility states for the options menu and report/delete dialogs.
 	const [showMoreMenu, setShowMoreMenu] = useState(false);
@@ -276,29 +272,7 @@ export default function PostCard({
 					{isOwner ? (
 						<div className="ml-auto flex items-center gap-3">
 
-							{/* Pin Post */}
-							<button
-								type="button"
-								onClick={(e) => {
-									e.preventDefault();
-									e.stopPropagation();
-									setSelectedImageIndex(null);
-									setShowDeleteModal(true);
-								}}
-								aria-label={isPinned ? "Unpin post" : "Pin post"}
-								title={isPinned ? "Unpin post" : "Pin post"}
-								className={`flex h-7 w-7 items-center justify-center transition-opacity hover:opacity-60 ${
-									isPinned ? "opacity-100" : "opacity-70"
-								}`}
-							>
-								<Image
-									src="/assets/icons/pin.svg"
-									alt=""
-									width={20}
-									height={20}
-									className="h-5 w-5 object-contain"
-								/>
-							</button>
+							{/* Pin Post: hidden until pinning is built (nothing saves it yet). */}
 
 							{/* Edit Post */}
 							<button

@@ -7,7 +7,7 @@
  *
  * Features:
  * - Links to the post author's profile and supports back navigation.
- * - Provides owner-only pin, edit, and delete controls.
+ * - Provides owner-only edit and delete controls.
  * - Provides a report menu for posts belonging to other users.
  * - Supports liking, bookmarking, and sharing posts or individual comments.
  * - Displays image grids and a full-screen image preview.
@@ -99,8 +99,7 @@ export default function PostDetails({
     const attachments = post.attachments ?? [];
     
 
-    // Post interactions: locally track pinned, liked, and saved states.
-    const [isPinned, setIsPinned] = useState(false);
+    // Post interactions: liked and saved states.
     const { liked, likes, toggleLike } = usePostLike(post);
     const { isSaved, savePost, unsavePost } = useSavedNotes();
 
@@ -284,24 +283,7 @@ export default function PostDetails({
                             {!isAdmin && (isOwner ? (
                                 <div className="ml-auto flex items-center gap-3">
 
-                                    {/* Pin Post */}
-                                    <button
-                                        type="button"
-                                        onClick={() => setIsPinned((previous) => !previous)}
-                                        aria-label={isPinned ? "Unpin post" : "Pin post"}
-                                        title={isPinned ? "Unpin post" : "Pin post"}
-                                        className={`flex h-7 w-7 items-center justify-center transition-opacity hover:opacity-60 ${
-                                            isPinned ? "opacity-100" : "opacity-70"
-                                        }`}
-                                    >
-                                        <Image
-                                            src="/assets/icons/pin.svg"
-                                            alt=""
-                                            width={20}
-                                            height={20}
-                                            className="h-5 w-5 object-contain"
-                                        />
-                                    </button>
+                                    {/* Pin Post: hidden until pinning is built (nothing saves it yet). */}
 
                                     {/* Edit Post */}
                                     <button
