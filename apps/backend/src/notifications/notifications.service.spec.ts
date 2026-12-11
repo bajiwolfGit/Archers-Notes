@@ -75,6 +75,7 @@ describe('NotificationsService', () => {
     prisma.notifications.findMany.mockResolvedValue([
       {
         notification_id: 'n1',
+        type: 'comment',
         actor: { id: ACTOR },
         post: { header: 'Notes' },
         comment: { is_anonymous: true },

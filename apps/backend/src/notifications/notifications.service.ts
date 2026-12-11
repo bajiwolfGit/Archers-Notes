@@ -67,7 +67,10 @@ export class NotificationsService {
     return {
       items: page.map(({ actor, post, comment, ...row }) => ({
         ...row,
-        actor: comment?.is_anonymous ? null : actor,
+        actor:
+          comment?.is_anonymous && row.type !== notification_type.upvote
+            ? null
+            : actor,
         post_title: post?.header ?? null,
       })),
       next_cursor:
