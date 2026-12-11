@@ -121,12 +121,8 @@ const communicationNavigation: NavigationItem[] = [
 export default function AdminSidebar(_props: AdminSidebarProps) {
     const pathname = usePathname();
 
-    // Number of open reports, shown as a badge on Reports.
-    const { reports, loaded, stats } = useAdmin();
-
-    const openReports = reports.filter(
-        (report) => report.status === "Open"
-    ).length;
+    // Counts from the backend: open reports, flagged notes, pending courses.
+    const { stats } = useAdmin();
 
     /**
      * isActive
@@ -153,8 +149,8 @@ export default function AdminSidebar(_props: AdminSidebarProps) {
             const active = isActive(item.href);
 
             const badge =
-                item.href === "/admin/reports" && loaded
-                    ? openReports
+                item.href === "/admin/reports"
+                    ? stats?.openReports
                     : item.href === "/admin/notes"
                       ? stats?.flaggedNotes
                       : item.href === "/admin/courses"

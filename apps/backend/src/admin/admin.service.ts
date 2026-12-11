@@ -11,6 +11,7 @@ import type { AdminActor } from './admin.guard.js';
 import {
   MergeCoursesDto,
   NoteStatusLabel,
+  ReportStatusLabel,
   SaveCourseDto,
   SetNoteStatusDto,
 } from './dto/admin.dto.js';
@@ -26,6 +27,13 @@ const REPORT_STATUS_LABEL: Record<string, string> = {
   in_review: 'In Review',
   resolved: 'Resolved',
   dismissed: 'Dismissed',
+};
+
+const REPORT_STATUS_TO_DB: Record<ReportStatusLabel, string> = {
+  Open: 'open',
+  'In Review': 'in_review',
+  Resolved: 'resolved',
+  Dismissed: 'dismissed',
 };
 
 const NOTE_STATUS_TO_DB: Record<NoteStatusLabel, post_status> = {
@@ -65,6 +73,96 @@ function parseReason(raw: string): { reason: string; details: string } {
   }
 
   return { reason: raw, details: '' };
+}
+
+// What a report row needs: reporter, and the note, comment or user reported
+const reportSelect = {
+  report_id: true,
+  reason: true,
+  status: true,
+  created_at: true,
+  post_id: true,
+  comment_id: true,
+  reported_user_id: true,
+  users: { select: { id: true, name: true } },
+  posts: {
+    select: {
+      post_id: true,
+      header: true,
+      status: true,
+      users: { select: { id: true, name: true } },
+    },
+  },
+  comments: {
+    select: {
+      comment_id: true,
+      body: true,
+      deleted_at: true,
+      post_id: true,
+      posts: { select: { header: true } },
+      users: { select: { id: true, name: true } },
+    },
+  },
+  reported_user: {
+    select: { id: true, name: true, username: true, avatar_url: true },
+  },
+} satisfies Prisma.reportsSelect;
+
+type ReportRow = Prisma.reportsGetPayload<{ select: typeof reportSelect }>;
+
+/** A report as the admin Reports pages show it. */
+function toAdminReport(row: ReportRow) {
+  const { reason, details } = parseReason(row.reason);
+
+  let targetType: 'Note' | 'Comment' | 'User';
+  let contentTitle: string;
+  let contentStatus: string | null = null;
+  let author: { id: string; name: string } | null = null;
+  let postId: string | null = null;
+
+  if (row.comment_id) {
+    targetType = 'Comment';
+    contentTitle = row.comments
+      ? `Comment on "${row.comments.posts.header}"`
+      : 'Comment';
+    contentStatus = row.comments?.deleted_at ? 'Removed' : 'Live';
+    author = row.comments?.users ?? null;
+    postId = row.comments?.post_id ?? null;
+  } else if (row.post_id) {
+    targetType = 'Note';
+    contentTitle = row.posts?.header ?? 'Note';
+    contentStatus = row.posts ? noteStatusLabel(row.posts.status) : null;
+    author = row.posts?.users ?? null;
+    postId = row.post_id;
+  } else {
+    targetType = 'User';
+    contentTitle = row.reported_user
+      ? `${row.reported_user.name}'s profile`
+      : 'User profile';
+    author = row.reported_user
+      ? { id: row.reported_user.id, name: row.reported_user.name }
+      : null;
+  }
+
+  return {
+    id: row.report_id,
+    targetType,
+    contentTitle,
+    contentStatus,
+    postId,
+    commentId: row.comment_id,
+    commentText: row.comments?.body ?? null,
+    reportedUser: row.reported_user,
+    // The person responsible for the content (or the reported user)
+    authorId: author?.id ?? null,
+    authorName: author?.name ?? 'Deleted user',
+    reason,
+    details,
+    reporterId: row.users.id,
+    reporterName: row.users.name,
+    createdAt: row.created_at.toISOString(),
+    status: REPORT_STATUS_LABEL[row.status] ?? row.status,
+  };
 }
 
 @Injectable()
@@ -214,6 +312,44 @@ export class AdminService {
     });
 
     return this.getNote(id);
+  }
+
+  // ================= Reports =================
+
+  /** Every report: notes, comments and user profiles, newest first. */
+  async listReports() {
+    const rows = await this.prisma.reports.findMany({
+      orderBy: { created_at: 'desc' },
+      take: LIST_LIMIT,
+      select: reportSelect,
+    });
+
+    return rows.map(toAdminReport);
+  }
+
+  async getReport(id: string) {
+    const row = await this.prisma.reports.findUnique({
+      where: { report_id: id },
+      select: reportSelect,
+    });
+
+    if (!row) throw new NotFoundException('Report not found.');
+
+    return toAdminReport(row);
+  }
+
+  /** Open / In Review / Resolved / Dismissed, for one or many reports. */
+  async updateReports(ids: string[], status: ReportStatusLabel) {
+    const { count } = await this.prisma.reports.updateMany({
+      where: { report_id: { in: ids } },
+      data: { status: REPORT_STATUS_TO_DB[status] },
+    });
+
+    if (count !== new Set(ids).size) {
+      throw new NotFoundException('One or more reports were not found.');
+    }
+
+    return this.listReports();
   }
 
   // ================= History =================

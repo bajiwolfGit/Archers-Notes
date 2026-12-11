@@ -10,5 +10,5 @@ export default async function AdminReportPage({
 }: AdminReportPageProps) {
     const { id } = await params;
 
-    return <AdminReportReview reportId={Number(id)} />;
+    return <AdminReportReview reportId={id} />;
 }

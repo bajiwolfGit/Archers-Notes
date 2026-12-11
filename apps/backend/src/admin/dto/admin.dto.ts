@@ -7,8 +7,10 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   MinLength,
+  ArrayMaxSize,
 } from 'class-validator';
 import { trimString } from '../../posts/dto/create-post.dto.js';
 
@@ -25,6 +27,23 @@ export class SetNoteStatusDto {
   @IsOptional()
   @IsBoolean()
   closeReports?: boolean;
+}
+
+// ---------- Reports ----------
+
+export const REPORT_STATUSES = ['Open', 'In Review', 'Resolved', 'Dismissed'] as const;
+export type ReportStatusLabel = (typeof REPORT_STATUSES)[number];
+
+/** Change the status of one or many reports. */
+export class UpdateReportsDto {
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(200)
+  @IsUUID('all', { each: true })
+  ids: string[];
+
+  @IsIn(REPORT_STATUSES)
+  status: ReportStatusLabel;
 }
 
 // ---------- Courses ----------
