@@ -14,6 +14,8 @@ import type {
 	AdminNoteReport,
 	AdminStats,
 	HistoryEntry,
+	ModerationReport,
+	ReportStatus,
 	NoteModerationStatus,
 } from "@/data/admin";
 
@@ -55,6 +57,25 @@ export function setAdminNoteStatus(
 		method: "PATCH",
 		...json(payload),
 	});
+}
+
+// ---------- Reports ----------
+
+/** Every report (notes, comments and user profiles), newest first. */
+export function fetchModerationReports(): Promise<ModerationReport[]> {
+	return request("/admin/reports", { cache: "no-store" });
+}
+
+export function fetchModerationReport(id: string): Promise<ModerationReport> {
+	return request(`/admin/reports/${id}`, { cache: "no-store" });
+}
+
+/** Sets the status of one or many reports. Returns the updated list. */
+export function updateModerationReports(
+	ids: string[],
+	status: ReportStatus
+): Promise<ModerationReport[]> {
+	return request("/admin/reports", { method: "PATCH", ...json({ ids, status }) });
 }
 
 // ---------- History ----------

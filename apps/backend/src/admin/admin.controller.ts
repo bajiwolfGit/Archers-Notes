@@ -21,6 +21,7 @@ import {
   SaveCourseDto,
   SetCourseStatusDto,
   SetNoteStatusDto,
+  UpdateReportsDto,
 } from './dto/admin.dto.js';
 
 // Every route here is admins-only (role checked in the database).
@@ -61,6 +62,23 @@ export class AdminController {
     @Body() dto: SetNoteStatusDto,
   ) {
     return this.adminService.setNoteStatus(id, dto);
+  }
+
+  // ---------- Reports (notes, comments and user profiles) ----------
+
+  @Get('reports')
+  listReports() {
+    return this.adminService.listReports();
+  }
+
+  @Get('reports/:id')
+  getReport(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminService.getReport(id);
+  }
+
+  @Patch('reports')
+  updateReports(@Body() dto: UpdateReportsDto) {
+    return this.adminService.updateReports(dto.ids, dto.status);
   }
 
   // ---------- History ----------

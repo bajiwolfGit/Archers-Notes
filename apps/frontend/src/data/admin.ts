@@ -442,6 +442,33 @@ export interface HistoryEntry {
 	edited: boolean;
 }
 
+/** A real report from the backend: on a note, a comment or a user profile. */
+export interface ModerationReport {
+	id: string;
+	targetType: "Note" | "Comment" | "User";
+	contentTitle: string;
+	/** Live / Hidden / Removed for notes and comments; null for users. */
+	contentStatus: string | null;
+	postId: string | null;
+	commentId: string | null;
+	commentText: string | null;
+	reportedUser: {
+		id: string;
+		name: string;
+		username: string;
+		avatar_url: string | null;
+	} | null;
+	/** Author of the reported note/comment, or the reported user. */
+	authorId: string | null;
+	authorName: string;
+	reason: string;
+	details: string;
+	reporterId: string;
+	reporterName: string;
+	createdAt: string;
+	status: ReportStatus;
+}
+
 export function isOpenReport(report: { status: ReportStatus }) {
 	return report.status === "Open" || report.status === "In Review";
 }
