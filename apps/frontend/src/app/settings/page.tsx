@@ -16,6 +16,8 @@ import AccountSettings from "@/components/settings/account-settings";
 
 import { API_URL } from "@/lib/posts-api";
 
+import { authClient } from "@/lib/auth-client";
+
 /**
  * File: app/settings/page.tsx
  *
@@ -91,17 +93,11 @@ export default function SettingsPage() {
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
 
-    // Sign out 
+    // Sign out
     async function handleSignOut() {
-    const response = await fetch(
-        `${API_URL}/api/auth/sign-out`,
-        {
-            method: "POST",
-            credentials: "include",
-        }
-    );
+        const { error } = await authClient.signOut();
 
-        if (!response.ok) {
+        if (error) {
             throw new Error("Failed to sign out.");
         }
     }

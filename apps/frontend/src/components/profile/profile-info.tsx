@@ -3,7 +3,6 @@
 import Image from "next/image";
 import { useState } from "react";
 
-import DeleteAccountModal from "./delete-account-modal";
 import FollowListModal from "./follow-list-modal";
 import type { ProfileData } from "./profile-types";
 
@@ -23,8 +22,6 @@ export default function ProfileInfo({
     followersCount,
 	refreshFollowCounts,
 }: ProfileInfoProps) {
-	const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-
 	const [activeFollowTab, setActiveFollowTab] = useState<
 		"following" | "followers" | null
 	>(null);
@@ -55,22 +52,6 @@ export default function ProfileInfo({
 
 				{/* Profile Actions */}
 				<div className="flex items-center gap-4">
-
-				{/* Delete Account */}
-					<button
-						type="button"
-						onClick={() => setIsDeleteModalOpen(true)}
-						className="transition hover:opacity-70"
-						aria-label="Delete profile"
-					>
-						<Image
-							src="/assets/icons/delete.svg"
-							alt=""
-							width={24}
-							height={24}
-							className="h-6 w-6 object-contain"
-						/>
-					</button>
 
 					{/* Edit Profile */}
 					<button
@@ -115,19 +96,6 @@ export default function ProfileInfo({
 					</button>
 				</div>
 			</div>
-
-			{/* Delete Account Modal */}
-			{isDeleteModalOpen && (
-				<DeleteAccountModal
-					onClose={() => setIsDeleteModalOpen(false)}
-					onConfirm={(password) => {
-					// TODO: Verify password through backend
-						void password;
-
-						alert("Account deletion requires backend integration.");
-					}}
-				/>
-			)}
 
 			{/* Following / Followers Modal */}
 			{activeFollowTab && (
