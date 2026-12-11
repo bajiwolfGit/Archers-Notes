@@ -190,6 +190,7 @@ model users {
   id                                  String          @id @default(dbgenerated("gen_random_uuid()")) @map("user_id") @db.Uuid
   username                            String          @unique @db.VarChar(50)
   gmail                               String          @unique @db.VarChar(255)
+  social_links                        Json?
   bio                                 String?
   avatar_url                          String?
   role                                user_role       @default(student)
