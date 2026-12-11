@@ -11,6 +11,7 @@ import {
   type CheckedPostFile,
   type UploadedPostFile,
 } from '../posts/post-files.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SupabaseStorageService } from '../storage/supabase-storage.service.js';
 import {
@@ -54,6 +55,7 @@ export class CommentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: SupabaseStorageService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // READ: a post's comments, oldest first, each with its replies. Anyone can
@@ -129,6 +131,13 @@ export class CommentsService {
         },
         select: commentSelectFor(userId),
       });
+
+      await this.notifications.commentCreated(
+        postId,
+        commentId,
+        userId,
+        dto.parent_id,
+      );
 
       return toCommentResponse(row, { id: userId, isAdmin: false });
     } catch (error) {
@@ -239,6 +248,7 @@ export class CommentsService {
       create: { user_id: userId, comment_id: commentId, value: 1 },
       update: { value: 1 },
     });
+    await this.notifications.commentLiked(commentId, userId);
 
     return { likes: await this.countLikes(commentId), liked: true };
   }

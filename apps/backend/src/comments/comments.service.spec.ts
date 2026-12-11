@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { UploadedPostFile } from '../posts/post-files.js';
+import type { NotificationsService } from '../notifications/notifications.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { SupabaseStorageService } from '../storage/supabase-storage.service.js';
 import { CommentsService, hasText } from './comments.service.js';
@@ -129,6 +130,7 @@ describe('CommentsService', () => {
     service = new CommentsService(
       prisma as unknown as PrismaService,
       storage as unknown as SupabaseStorageService,
+      { commentCreated: vi.fn(), commentLiked: vi.fn() } as unknown as NotificationsService,
     );
   });
 

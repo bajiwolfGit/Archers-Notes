@@ -13,6 +13,7 @@ import { ReportsModule } from './reports/reports.module.js';
 import { SavedNotesModule } from './saved-notes/saved-notes.module.js';
 import { AdminModule } from './admin/admin.module.js';
 import { CommentsModule } from './comments/comments.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { CommentsModule } from './comments/comments.module.js';
     SavedNotesModule,
     AdminModule,
     CommentsModule,
+    NotificationsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

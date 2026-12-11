@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import type { NotificationsService } from '../notifications/notifications.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { SupabaseStorageService } from '../storage/supabase-storage.service.js';
 import type { UploadedPostFile } from './post-files.js';
@@ -123,6 +124,7 @@ describe('PostsService', () => {
     service = new PostsService(
       prisma as unknown as PrismaService,
       storage as unknown as SupabaseStorageService,
+      { postLiked: vi.fn() } as unknown as NotificationsService,
     );
   });
 

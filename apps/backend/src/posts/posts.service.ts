@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { post_status, user_role } from '../generated/prisma/client.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SupabaseStorageService } from '../storage/supabase-storage.service.js';
 import { CreatePostDto, USER_STATUSES } from './dto/create-post.dto.js';
@@ -50,6 +51,7 @@ export class PostsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: SupabaseStorageService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // READ (feed): published posts only, newest first. viewerId (the logged-in
@@ -291,6 +293,7 @@ export class PostsService {
       create: { user_id: userId, post_id: postId, value: 1 },
       update: { value: 1 },
     });
+    await this.notifications.postLiked(postId, userId);
 
     return { likes: await this.countLikes(postId), liked: true };
   }
