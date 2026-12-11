@@ -1,5 +1,14 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+} from '@nestjs/common';
+import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { RequestCourseDto } from './dto/request-course.dto.js';
+
+// Most unverified courses one student may have waiting for review at once
+export const MAX_PENDING_REQUESTS = 5;
 
 @Injectable()
 export class CoursesService {
@@ -37,5 +46,78 @@ export class CoursesService {
       ...course,
       college: colleges,
     }));
+  }
+
+  // Colleges a new course can be filed under ("Add a Course" form)
+  async listColleges() {
+    return this.prisma.colleges.findMany({
+      orderBy: { name: 'asc' },
+      select: { college_id: true, name: true },
+    });
+  }
+
+  // A student asks for a course that is not in the list yet. It is saved
+  // unverified (shown as "Pending" on the admin Courses page) until an admin
+  // verifies it; until then it cannot be saved or posted under.
+  async requestCourse(userId: string, dto: RequestCourseDto) {
+    const college = await this.prisma.colleges.findUnique({
+      where: { college_id: dto.college_id },
+      select: { college_id: true },
+    });
+
+    if (!college) {
+      throw new BadRequestException('Please choose a college');
+    }
+
+    await this.ensureCodeFree(dto.code);
+
+    const pending = await this.prisma.courses.count({
+      where: { created_by: userId, is_verified: false },
+    });
+
+    if (pending >= MAX_PENDING_REQUESTS) {
+      throw new BadRequestException(
+        `You already have ${MAX_PENDING_REQUESTS} courses waiting for review. ` +
+          'Please wait until an admin checks them.',
+      );
+    }
+
+    try {
+      return await this.prisma.courses.create({
+        data: {
+          code: dto.code,
+          name: dto.name,
+          college_id: dto.college_id,
+          is_verified: false,
+          created_by: userId,
+        },
+        select: { course_id: true, code: true, name: true, is_verified: true },
+      });
+    } catch (error) {
+      // Someone added the same code a moment ago
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException('This course already exists.');
+      }
+      throw error;
+    }
+  }
+
+  // Course codes are unique regardless of capitals
+  private async ensureCodeFree(code: string) {
+    const existing = await this.prisma.courses.findFirst({
+      where: { code: { equals: code, mode: 'insensitive' } },
+      select: { is_verified: true },
+    });
+
+    if (!existing) return;
+
+    throw new ConflictException(
+      existing.is_verified
+        ? 'This course already exists. Search for it to save it to your courses.'
+        : 'This course was already requested and is waiting for admin review.',
+    );
   }
 }

@@ -11,6 +11,7 @@ import { scrollToQuestion } from "./quiz-details-panel";
 import RichTextEditor from "@/components/ui/rich-text-editor";
 
 import { useQuizzes } from "@/context/quizzes-context";
+import { fetchCourses } from "@/lib/posts-api";
 
 import {
 	CURRENT_USER_ID,
@@ -32,7 +33,6 @@ const DEFAULT_COURSES = [
 	"FNDACCT",
 ];
 
-const COURSES_STORAGE_KEY = "archers-notes-courses";
 
 interface QuizEditorProps {
 	quiz?: Quiz;
@@ -100,24 +100,24 @@ export default function QuizEditor({ quiz }: QuizEditorProps) {
 
 	const [scrollTarget, setScrollTarget] = useState<string | null>(null);
 
+	// Course choices: the verified courses, the same list notes are posted
+	// under. The built-in list stays if they cannot be loaded.
 	useEffect(() => {
-		try {
-			const stored = localStorage.getItem(COURSES_STORAGE_KEY);
+		let cancelled = false;
 
-			if (!stored) return;
+		fetchCourses()
+			.then((courses) => {
+				if (!cancelled && courses.length > 0) {
+					setCourseOptions(courses.map((item) => item.code));
+				}
+			})
+			.catch((error) => {
+				console.error("Failed to load courses:", error);
+			});
 
-			const parsed: { code: string }[] = JSON.parse(stored);
-
-			if (Array.isArray(parsed)) {
-				setCourseOptions(
-					Array.from(
-						new Set([...parsed.map((item) => item.code), ...DEFAULT_COURSES])
-					)
-				);
-			}
-		} catch (error) {
-			console.error("Failed to load courses:", error);
-		}
+		return () => {
+			cancelled = true;
+		};
 	}, []);
 
 	useEffect(() => {

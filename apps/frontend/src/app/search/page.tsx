@@ -11,6 +11,8 @@ import RecentPosts from "@/components/home/recent-posts";
 import PostCard from "@/components/home/post-card";
 import { usePosts } from "@/context/posts-context";
 import { searchUsers, type ApiUser } from "@/lib/users-api";
+import { fetchCourses, type ApiCourse } from "@/lib/posts-api";
+import SaveCourseButton from "@/components/courses/save-course-button";
 
 type SearchSort = "Relevant" | "Latest" | "Trending";
 type SearchTab = "All" | "Notes" | "Courses" | "People";
@@ -42,7 +44,27 @@ function SearchResults() {
     const [peopleLoading, setPeopleLoading] = useState(false);
     const [peopleError, setPeopleError] = useState<string | null>(null);
 
+    // Verified courses, searched by code or name in the Courses tab.
+    const [allCourses, setAllCourses] = useState<ApiCourse[]>([]);
+
     const sortRef = useRef<HTMLDivElement>(null);
+
+    // Load the verified courses once.
+    useEffect(() => {
+        let cancelled = false;
+
+        fetchCourses()
+            .then((courses) => {
+                if (!cancelled) setAllCourses(courses);
+            })
+            .catch((error) => {
+                console.error("Failed to load courses:", error);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     // Search registered users whenever the search query changes.
     useEffect(() => {
@@ -122,19 +144,13 @@ function SearchResults() {
         return searchableText.includes(normalizedQuery);
     });
 
-    // Find unique matching course codes from existing posts.
-    const courseResults = Array.from(
-        new Set(
-            posts
-                .map((post) => post.course?.trim())
-                .filter(
-                    (course): course is string => Boolean(course)
-                )
-        )
-    ).filter(
+    // Verified courses whose code or name matches the search.
+    const courseResults = allCourses.filter(
         (course) =>
             normalizedQuery.length > 0 &&
-            course.toLowerCase().includes(normalizedQuery)
+            `${course.code} ${course.name}`
+                .toLowerCase()
+                .includes(normalizedQuery)
     );
 
     // Sort matching notes without modifying PostsContext.
@@ -372,19 +388,28 @@ function SearchResults() {
 
                                 <div className="space-y-3">
                                     {courseResults.map((course) => (
-                                        <Link
-                                            key={course}
-                                            href={`/main?course=${encodeURIComponent(course)}`}
-                                            className="block rounded-lg border border-gray-200 bg-white p-4 transition-colors hover:border-[#00A651]"
+                                        <div
+                                            key={course.course_id}
+                                            className="flex items-center gap-3 rounded-lg border border-gray-200 bg-white p-4 transition-colors hover:border-[#00A651]"
                                         >
-                                            <p className="text-sm font-semibold text-[#343B36]">
-                                                {course}
-                                            </p>
+                                            <Link
+                                                href={`/main/courses/${encodeURIComponent(course.code.toLowerCase())}`}
+                                                className="min-w-0 flex-1"
+                                            >
+                                                <p className="text-sm font-semibold text-[#343B36]">
+                                                    {course.code}
+                                                </p>
 
-                                            <p className="mt-1 text-xs text-gray-500">
-                                                View notes for this course
-                                            </p>
-                                        </Link>
+                                                <p className="mt-1 truncate text-xs text-gray-500">
+                                                    {course.name} · View notes for this course
+                                                </p>
+                                            </Link>
+
+                                            <SaveCourseButton
+                                                courseId={course.course_id}
+                                                courseCode={course.code}
+                                            />
+                                        </div>
                                     ))}
                                 </div>
                             </section>
