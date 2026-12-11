@@ -102,6 +102,22 @@ export default function SettingsPage() {
         }
     }
 
+    // Delete account
+    async function handleDeleteAccount() {
+        const response = await fetch(`${API_URL}/users/me`, {
+            method: "DELETE",
+            credentials: "include",
+        });
+
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => null);
+
+            throw new Error(
+                errorData?.message || "Unable to deactivate your account."
+            );
+        }
+    }
+
     // Load settings from backend
     useEffect(() => {
         async function fetchSettings() {
@@ -264,7 +280,10 @@ export default function SettingsPage() {
 
                                 <div className="my-8 border-t border-gray-200" />
                                 {/* Account Management */}
-                                <AccountSettings onSignOut={handleSignOut} />
+                                <AccountSettings
+                                    onSignOut={handleSignOut}
+                                    onDeleteAccount={handleDeleteAccount}
+                                />
                                 {/* Save Changes */}
                                 <div
                                     className="mt-8 flex items-center

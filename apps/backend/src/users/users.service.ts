@@ -267,6 +267,36 @@ async removeCourse(userId: string, courseId: number) {
   return this.getProfile(userId);
 }
 
+// Soft delete the user's account
+async deleteAccount(userId: string) {
+  await this.prisma.$transaction(async (tx) => {
+    const result = await tx.users.updateMany({
+      where: {
+        id: userId,
+        deleted_at: null,
+      },
+      data: {
+        deleted_at: new Date(),
+      },
+    });
+
+    if (result.count === 0) {
+      throw new NotFoundException('User not found or already deleted.');
+    }
+
+    // Invalidate all sessions belonging to this user
+    await tx.session.deleteMany({
+      where: {
+        userId: userId,
+      },
+    });
+  });
+
+  return {
+    message: 'Account successfully deactivated.',
+  };
+}
+
 // Search a user
 async searchUsers(query: string) {
   const searchTerm = query.trim();

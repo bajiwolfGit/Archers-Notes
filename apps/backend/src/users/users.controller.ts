@@ -25,6 +25,12 @@ export class UsersController {
     return this.usersService.updateProfile(user.id, dto);
   }
 
+  // Soft delete the logged-in user's account
+  @Delete('me')
+  deleteMyAccount(@CurrentUser() user: AuthUser<typeof auth>) {
+    return this.usersService.deleteAccount(user.id);
+  }
+
   // Add a course to the logged-in user's profile
   @Post('me/courses')
   addCourse(
