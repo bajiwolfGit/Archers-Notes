@@ -21,7 +21,7 @@ import DeleteAccountModal from "@/components/profile/delete-account-modal";
 
 interface AccountSettingsProps {
   onSignOut?: () => Promise<void> | void;
-  onDeleteAccount?: (password: string) => Promise<void> | void;
+  onDeleteAccount?: () => Promise<void> | void;
 }
 
 export default function AccountSettings({
@@ -68,24 +68,24 @@ export default function AccountSettings({
   /**
    * Handles account deletion after confirmation.
    */
-  async function handleDeleteAccount(password: string) {
-    if (!onDeleteAccount || isDeleting) return;
+  async function handleDeleteAccount() {
+      if (!onDeleteAccount || isDeleting) return;
 
-    setIsDeleting(true);
-    setError(null);
+      setIsDeleting(true);
+      setError(null);
 
-    try {
-      await onDeleteAccount(password);
-      setIsDeleteModalOpen(false);
+      try {
+          await onDeleteAccount();
+          setIsDeleteModalOpen(false);
 
-      router.replace("/");
-      router.refresh();
-    } catch (error) {
-      console.error("Failed to delete account:", error);
-      setError("Unable to delete account. Please try again.");
-    } finally {
-      setIsDeleting(false);
-    }
+          router.replace("/login");
+          router.refresh();
+      } catch (error) {
+          console.error("Failed to delete account:", error);
+          setError("Unable to delete account. Please try again.");
+      } finally {
+          setIsDeleting(false);
+      }
   }
 
     return (
@@ -138,8 +138,8 @@ export default function AccountSettings({
                     </h3>
 
                     <p className="mt-1 text-xs leading-5 text-gray-500">
-                    Permanently delete your account and
-                    associated information.
+                    Deactivate your account. Your existing posts
+                    and comments will remain.
                     </p>
                 </div>
 

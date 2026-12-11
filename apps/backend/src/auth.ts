@@ -159,6 +159,33 @@ export const auth = betterAuth({
         },
       },
     },
+    session: {
+      create: {
+        before: async (session) => {
+          const deletedUser = await prisma.users.findFirst({
+            where: {
+              id: session.userId,
+              deleted_at: {
+                not: null,
+              },
+            },
+            select: {
+              id: true,
+            },
+          });
+
+          if (deletedUser) {
+            throw new APIError("FORBIDDEN", {
+              message: "This account has been deactivated.",
+            });
+          }
+
+          return {
+            data: session,
+          };
+        },
+      },
+    },
   },
 
 
@@ -171,6 +198,29 @@ export const auth = betterAuth({
       }
 
       const email = user.email?.trim().toLowerCase();
+
+      // Prevent deleted accounts from signing in again.
+      if (email) {
+        const existingUser = await prisma.users.findFirst({
+          where: {
+            gmail: email,
+            deleted_at: {
+              not: null,
+            },
+          },
+          select: {
+            id: true,
+          },
+        });
+
+        if (existingUser) {
+          return {
+            error: "account_deleted",
+            errorDescription:
+              "This account has been deactivated and can no longer sign in.",
+          };
+        }
+      }
 
       const isDlsuEmail = email?.endsWith("@dlsu.edu.ph");
       const isAdminEmail = adminEmails.includes(email ?? "");

@@ -31,7 +31,13 @@ export class UsersController {
     return this.usersService.listCourses(user.id);
   }
 
-  // Add a verified course to the logged-in user's courses
+  // Soft delete the logged-in user's account
+  @Delete('me')
+  deleteMyAccount(@CurrentUser() user: AuthUser<typeof auth>) {
+    return this.usersService.deleteAccount(user.id);
+  }
+
+  // Add a course to the logged-in user's profile
   @Post('me/courses')
   addCourse(
     @CurrentUser() user: AuthUser<typeof auth>,

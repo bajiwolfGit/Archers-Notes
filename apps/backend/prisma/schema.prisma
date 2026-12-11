@@ -195,6 +195,7 @@ model users {
   avatar_url                          String?
   role                                user_role       @default(student)
   created_at                          DateTime        @default(now()) @db.Timestamptz(6)
+  deleted_at                          DateTime?       @db.Timestamptz(6)
   emailVerified                       Boolean         @default(false)
   name                                String
   updatedAt                           DateTime        @updatedAt
