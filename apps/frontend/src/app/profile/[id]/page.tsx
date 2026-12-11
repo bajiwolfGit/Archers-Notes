@@ -55,6 +55,7 @@ interface PublicProfileResponse {
 	name: string;
 	username: string | null;
 	bio: string | null;
+	social_links: Record<string, string> | null;
 	avatar_url: string | null;
 	cover_url: string | null;
 	created_at: string;
@@ -166,6 +167,7 @@ export default function OtherProfilePage() {
 				email: "",
 				subtitle: subtitleParts.join(" · "),
 				bio: user.bio ?? "",
+				social_links: user.social_links ?? {},
 				courses: user.courses ?? [],
 				avatar: user.avatar_url,
 				cover: user.cover_url,

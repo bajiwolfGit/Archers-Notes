@@ -23,6 +23,7 @@ async getProfile(userId: string) {
       avatar_url: true,
       cover_url: true,
       created_at: true,
+      social_links: true,
 
       // Academic information
       college_id: true,
@@ -79,6 +80,7 @@ async getProfile(userId: string) {
     gmail: user.gmail,
     username: user.username,
     bio: user.bio,
+    social_links: user.social_links,
     avatar_url: user.avatar_url,
     cover_url: user.cover_url,
     created_at: user.created_at,
@@ -108,6 +110,7 @@ async getPublicProfile(userId: string) {
       avatar_url: true,
       cover_url: true,
       created_at: true,
+      social_links: true,
 
       // Academic information
       college_id: true,
@@ -153,6 +156,7 @@ async getPublicProfile(userId: string) {
     avatar_url: user.avatar_url,
     cover_url: user.cover_url,
     created_at: user.created_at,
+    social_links: user.social_links,
     contributions,
     college_id: user.college_id,
     college: user.colleges,
@@ -166,6 +170,7 @@ async updateProfile(
   data: {
     name?: string;
     bio?: string | null;
+    social_links?: Record<string, string>;
     college_id?: number | null;
     program?: string | null;
     batch_id?: number | null;
@@ -179,6 +184,7 @@ async updateProfile(
     data: {
       ...(data.name !== undefined && { name: data.name }),
       ...(data.bio !== undefined && { bio: data.bio }),
+      ...(data.social_links !== undefined && { social_links: data.social_links, }),
       ...(data.program !== undefined && { program: data.program, }),
       ...(data.batch_id !== undefined && {batch_id: data.batch_id, }),
       ...(data.in_app_notifications !== undefined && { in_app_notifications: data.in_app_notifications, }),

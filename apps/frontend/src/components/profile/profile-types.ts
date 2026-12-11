@@ -44,6 +44,7 @@ export interface ProfileData {
 	email: string;
 	subtitle: string;
 	bio: string;
+	social_links: Record<string, string> | null;
 	courses: Course[];
 	avatar: string | null;
 	cover: string | null;
@@ -91,6 +92,7 @@ export const initialProfile: ProfileData = {
 	email: "john.doe@dlsu.edu.ph",
 	subtitle: "CCS Student",
 	bio: "Lorem ipsum dolor sit amet, consectetur adipiscing elit.",
+	social_links: {},
 	courses: [],
 	avatar: null,
 	cover: null,
