@@ -109,10 +109,20 @@ export class CoursesService {
   private async ensureCodeFree(code: string) {
     const existing = await this.prisma.courses.findFirst({
       where: { code: { equals: code, mode: 'insensitive' } },
-      select: { is_verified: true },
+      select: {
+        is_verified: true,
+        merge_record: { select: { merged_into: { select: { code: true } } } },
+      },
     });
 
     if (!existing) return;
+
+    if (existing.merge_record) {
+      const newCode = existing.merge_record.merged_into.code;
+      throw new ConflictException(
+        `This course was merged into ${newCode}. Search for ${newCode} to save it.`,
+      );
+    }
 
     throw new ConflictException(
       existing.is_verified
