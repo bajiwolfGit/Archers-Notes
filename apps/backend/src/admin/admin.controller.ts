@@ -105,10 +105,10 @@ export class AdminController {
     return this.adminService.createCourse(admin, dto);
   }
 
-  // Merge duplicate courses into a new verified course
+  // Merge duplicate courses into targetId
   @Post('courses/merge')
-  mergeCourses(@Admin() admin: AdminActor, @Body() dto: MergeCoursesDto) {
-    return this.adminService.mergeCourses(admin, dto);
+  mergeCourses(@Body() dto: MergeCoursesDto) {
+    return this.adminService.mergeCourses(dto);
   }
 
   @Patch('courses/:id')

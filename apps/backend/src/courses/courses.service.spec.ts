@@ -113,17 +113,6 @@ describe('CoursesService.requestCourse', () => {
     );
   });
 
-  it('points to the new course when the code was merged', async () => {
-    prisma.courses.findFirst.mockResolvedValue({
-      is_verified: false,
-      merge_record: { merged_into: { code: 'CCPROG3X' } },
-    });
-
-    await expect(service.requestCourse(STUDENT, request)).rejects.toThrow(
-      'This course was merged into CCPROG3X. Search for CCPROG3X to save it.',
-    );
-  });
-
   it('rejects a college that does not exist', async () => {
     prisma.colleges.findUnique.mockResolvedValue(null);
 

@@ -169,9 +169,6 @@ export default function AdminCoursesDirectory() {
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
     const [mergeTarget, setMergeTarget] = useState("");
     const [mergeOpen, setMergeOpen] = useState(false);
-    const [mergeCode, setMergeCode] = useState("");
-    const [mergeName, setMergeName] = useState("");
-    const [mergeError, setMergeError] = useState("");
 
     const [courseToDelete, setCourseToDelete] = useState<Course | null>(null);
     const [deleteMode, setDeleteMode] = useState<"move" | "unverify">("move");
@@ -223,28 +220,17 @@ export default function AdminCoursesDirectory() {
     function openMerge() {
         if (selected.length < 2) return;
         setMergeTarget(String(selected[0].id));
-        setMergeCode("");
-        setMergeName(selected[0].name);
-        setMergeError("");
         setMergeOpen(true);
     }
     async function confirmMerge() {
         const targetId = Number(mergeTarget);
         if (!selectedIds.includes(targetId)) return;
-        if (!mergeCode.trim()) {
-            setMergeError("Enter a code for the new course.");
-            return;
-        }
-        // A new verified course is made; notes and students of every
-        // selected course move to it, and the selected ones are hidden.
-        const merged = await runCourseAction(
-            () =>
-                mergeAdminCourses(
-                    targetId,
-                    selectedIds.filter((id) => id !== targetId),
-                    { code: mergeCode.trim(), name: mergeName.trim() || undefined }
-                ),
-            setMergeError
+        // Notes and students of the other courses move to the target course.
+        const merged = await runCourseAction(() =>
+            mergeAdminCourses(
+                targetId,
+                selectedIds.filter((id) => id !== targetId)
+            )
         );
         if (merged) {
             setSelectedIds([]);
@@ -470,25 +456,19 @@ export default function AdminCoursesDirectory() {
                     <div role="dialog" aria-modal="true" aria-labelledby="merge-title" className="w-full max-w-md space-y-4 rounded-lg bg-white p-6 shadow-xl">
                         <h2 id="merge-title" className="text-lg font-semibold">Merge duplicate courses</h2>
 
-                        <p className="text-sm text-gray-600">The selected courses will be combined into a new verified course. Their notes and students move to it, and the old entries are hidden from this directory.</p>
+                        <p className="text-sm text-gray-600">Choose which course to keep. Other selected course entries will be removed from this local directory.</p>
                         
-                        <label className="block text-sm font-medium">Based on
-                            <select value={mergeTarget} onChange={(e) => { setMergeTarget(e.target.value); const base = selected.find((course) => String(course.id) === e.target.value); if (base) setMergeName(base.name); }} className="mt-2 w-full rounded-md border border-gray-300 px-3 py-2">
+                        <label className="block text-sm font-medium">Keep course
+                            <select value={mergeTarget} onChange={(e) => setMergeTarget(e.target.value)} className="mt-2 w-full rounded-md border border-gray-300 px-3 py-2">
                                 {selected.map((course) => <option key={course.id} value={course.id}>{course.code} — {course.name}</option>)}
                             </select>
                         </label>
-
-                        <label className="block text-sm font-medium">New course code<input value={mergeCode} onChange={(e) => { setMergeCode(e.target.value); setMergeError(""); }} maxLength={20} className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 outline-none focus:border-[#00A651]" placeholder="A code no course uses yet" /></label>
-
-                        <label className="block text-sm font-medium">New course name<input value={mergeName} onChange={(e) => setMergeName(e.target.value)} maxLength={150} className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 outline-none focus:border-[#00A651]" /></label>
                         
                         <p className="text-xs text-gray-500">
-                            The new course uses the college of the course it is based on. Please review your selection before confirming.
+                            The selected courses will be combined into one course. Please review your selection before confirming.
                         </p>
 
-                        {mergeError && <p role="alert" className="text-xs text-red-600">{mergeError}</p>}
-
-                        <div className="flex justify-end gap-2"><button type="button" onClick={() => setMergeOpen(false)} className="rounded-md border px-4 py-2 text-sm">Cancel</button><button type="button" onClick={confirmMerge} disabled={busy} className="rounded-md bg-[#00A651] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? "Merging..." : "Confirm Merge"}</button></div>
+                        <div className="flex justify-end gap-2"><button type="button" onClick={() => setMergeOpen(false)} className="rounded-md border px-4 py-2 text-sm">Cancel</button><button type="button" onClick={confirmMerge} className="rounded-md bg-[#00A651] px-4 py-2 text-sm font-semibold text-white">Confirm Merge</button></div>
                     </div>
                 </div>
             )}

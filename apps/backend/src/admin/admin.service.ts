@@ -196,9 +196,7 @@ export class AdminService {
             created_at: { gte: startOfDay },
           },
         }),
-        this.prisma.courses.count({
-          where: { is_verified: false, merge_record: { is: null } },
-        }),
+        this.prisma.courses.count({ where: { is_verified: false } }),
         this.prisma.users.count({
           where: { created_at: { gte: new Date(Date.now() - 7 * DAY_MS) } },
         }),
@@ -397,8 +395,6 @@ export class AdminService {
 
   async listCourses() {
     const rows = await this.prisma.courses.findMany({
-      // Courses merged into another one are hidden
-      where: { merge_record: { is: null } },
       orderBy: { code: 'asc' },
       select: {
         course_id: true,
@@ -537,84 +533,38 @@ export class AdminService {
   }
 
   /**
-   * Merges duplicate courses into a NEW verified course. Notes and students
-   * of every selected course move to it; the selected courses are kept,
-   * set to unverified, and recorded in merged_courses (which hides them
-   * from the admin list).
+   * Merges duplicate courses into one. The others' notes and students move
+   * to the target, and they are kept but set back to unverified, so students
+   * no longer see them (search, saving and posting only use verified courses).
    */
-  async mergeCourses(admin: AdminActor, dto: MergeCoursesDto) {
-    const base = await this.prisma.courses.findUnique({
-      where: { course_id: dto.targetId },
-      select: { name: true, college_id: true },
-    });
+  async mergeCourses(dto: MergeCoursesDto) {
+    await this.findCourseOrThrow(dto.targetId);
+    const sourceIds = [...new Set(dto.sourceIds)].filter(
+      (id) => id !== dto.targetId,
+    );
 
-    if (!base) throw new NotFoundException('Course not found.');
-
-    const ids = [...new Set([dto.targetId, ...dto.sourceIds])];
-
-    if (ids.length < 2) {
-      throw new BadRequestException('Pick at least two courses to merge.');
+    if (sourceIds.length === 0) {
+      throw new BadRequestException('Pick at least one other course to merge.');
     }
 
     const found = await this.prisma.courses.count({
-      where: { course_id: { in: ids } },
+      where: { course_id: { in: sourceIds } },
     });
 
-    if (found !== ids.length) {
+    if (found !== sourceIds.length) {
       throw new NotFoundException('One or more courses were not found.');
     }
 
-    const alreadyMerged = await this.prisma.merged_courses.count({
-      where: { merged_course_id: { in: ids } },
-    });
-
-    if (alreadyMerged > 0) {
-      throw new BadRequestException('One of these courses was already merged.');
-    }
-
-    const code = dto.code.toUpperCase();
-    await this.ensureCodeFree(code);
-
-    try {
-      await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-        const merged = await tx.courses.create({
-          data: {
-            code,
-            name: dto.name ?? base.name,
-            college_id: base.college_id,
-            is_verified: true,
-            created_by: admin.id,
-          },
-          select: { course_id: true },
+    await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      for (const sourceId of sourceIds) {
+        await this.moveCourseContent(tx, sourceId, dto.targetId);
+        await tx.user_courses.deleteMany({ where: { course_id: sourceId } });
+        await tx.courses.update({
+          where: { course_id: sourceId },
+          data: { is_verified: false },
         });
-
-        for (const id of ids) {
-          await this.moveCourseContent(tx, id, merged.course_id);
-          await tx.user_courses.deleteMany({ where: { course_id: id } });
-          await tx.courses.update({
-            where: { course_id: id },
-            data: { is_verified: false },
-          });
-        }
-
-        await tx.merged_courses.createMany({
-          data: ids.map((id) => ({
-            merged_course_id: id,
-            merged_into_id: merged.course_id,
-            merged_by: admin.id,
-          })),
-        });
-      });
-    } catch (error) {
-      // Another course took the code in the meantime
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        throw new ConflictException('A course with this code already exists.');
       }
-      throw error;
-    }
+    });
 
     return this.listCourses();
   }
