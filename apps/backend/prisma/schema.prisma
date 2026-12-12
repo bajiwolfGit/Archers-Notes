@@ -78,6 +78,19 @@ model courses {
   users        users?         @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
   posts        posts[]
   user_courses user_courses[]
+  /// Set when this course was merged into a new one
+  merged_courses merged_courses[]
+}
+
+/// One row per course merged into a new course. merged_course_name holds the
+/// new course's code. The original course stays in `courses` as unverified.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model merged_courses {
+  id                 Int      @id @default(autoincrement())
+  created_at         DateTime @default(now()) @db.Timestamptz(6)
+  merged_course_name String?
+  original_courses   Int?
+  courses            courses? @relation(fields: [original_courses], references: [course_id], onDelete: NoAction, onUpdate: NoAction)
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
