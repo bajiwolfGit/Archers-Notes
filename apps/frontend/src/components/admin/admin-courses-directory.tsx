@@ -169,6 +169,9 @@ export default function AdminCoursesDirectory() {
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
     const [mergeTarget, setMergeTarget] = useState("");
     const [mergeOpen, setMergeOpen] = useState(false);
+    const [mergeCode, setMergeCode] = useState("");
+    const [mergeName, setMergeName] = useState("");
+    const [mergeError, setMergeError] = useState("");
 
     const [courseToDelete, setCourseToDelete] = useState<Course | null>(null);
     const [deleteMode, setDeleteMode] = useState<"move" | "unverify">("move");
@@ -220,17 +223,42 @@ export default function AdminCoursesDirectory() {
     function openMerge() {
         if (selected.length < 2) return;
         setMergeTarget(String(selected[0].id));
+        setMergeCode("");
+        setMergeName(selected[0].name);
+        setMergeError("");
         setMergeOpen(true);
     }
-    async function confirmMerge() {
+    function removeFromMerge(id: number) {
+        const remaining = selected.filter((course) => course.id !== id);
+        toggleSelected(id);
+        // Keep "Based on" pointing at a course that is still selected.
+        if (String(id) === mergeTarget && remaining[0]) {
+            setMergeTarget(String(remaining[0].id));
+            setMergeName(remaining[0].name);
+        }
+    }
+    async function confirmMerge(event?: React.FormEvent<HTMLFormElement>) {
+        event?.preventDefault();
         const targetId = Number(mergeTarget);
         if (!selectedIds.includes(targetId)) return;
-        // Notes and students of the other courses move to the target course.
-        const merged = await runCourseAction(() =>
-            mergeAdminCourses(
-                targetId,
-                selectedIds.filter((id) => id !== targetId)
-            )
+        if (!mergeCode.trim()) {
+            setMergeError("Enter a code for the new course.");
+            return;
+        }
+        if (selectedIds.length < 2) {
+            setMergeError("Select at least two courses to merge.");
+            return;
+        }
+        // A new verified course is made; notes and students of every
+        // selected course move to it, and the selected ones are hidden.
+        const merged = await runCourseAction(
+            () =>
+                mergeAdminCourses(
+                    targetId,
+                    selectedIds.filter((id) => id !== targetId),
+                    { code: mergeCode.trim(), name: mergeName.trim() || undefined }
+                ),
+            setMergeError
         );
         if (merged) {
             setSelectedIds([]);
@@ -423,7 +451,7 @@ export default function AdminCoursesDirectory() {
 
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#e4efe7] bg-[#f5faf6] px-5 py-4">
                 <div className="flex flex-wrap items-center gap-3">
-                    <span className="text-sm font-semibold">Merge duplicates</span>
+                    <span className="text-sm font-semibold">Merge courses</span>
                     <span className="text-xs text-gray-500">Select two or more course codes to merge ({selectedIds.length} selected)</span>
                 </div>
 
@@ -453,23 +481,42 @@ export default function AdminCoursesDirectory() {
 
             {mergeOpen && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 px-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setMergeOpen(false); }}>
-                    <div role="dialog" aria-modal="true" aria-labelledby="merge-title" className="w-full max-w-md space-y-4 rounded-lg bg-white p-6 shadow-xl">
-                        <h2 id="merge-title" className="text-lg font-semibold">Merge duplicate courses</h2>
+                    <form onSubmit={confirmMerge} role="dialog" aria-modal="true" aria-labelledby="merge-title" className="w-full max-w-md space-y-4 rounded-lg bg-white p-6 shadow-xl">
+                        <div className="flex items-center justify-between"><h2 id="merge-title" className="text-lg font-semibold">Merge Courses</h2><button type="button" onClick={() => setMergeOpen(false)} aria-label="Close" className="text-xl">×</button></div>
 
-                        <p className="text-sm text-gray-600">Choose which course to keep. Other selected course entries will be removed from this local directory.</p>
+                        <p className="text-sm text-gray-600">The selected courses will be combined into a new verified course. Their notes and students move to it, and the old entries are hidden from this directory.</p>
                         
-                        <label className="block text-sm font-medium">Keep course
-                            <select value={mergeTarget} onChange={(e) => setMergeTarget(e.target.value)} className="mt-2 w-full rounded-md border border-gray-300 px-3 py-2">
+                        <label className="block text-sm font-medium">Based on
+                            <select value={mergeTarget} onChange={(e) => { setMergeTarget(e.target.value); const base = selected.find((course) => String(course.id) === e.target.value); if (base) setMergeName(base.name); }} className="mt-2 w-full rounded-md border border-gray-300 px-3 py-2">
                                 {selected.map((course) => <option key={course.id} value={course.id}>{course.code} — {course.name}</option>)}
                             </select>
                         </label>
-                        
-                        <p className="text-xs text-gray-500">
-                            The selected courses will be combined into one course. Please review your selection before confirming.
-                        </p>
 
-                        <div className="flex justify-end gap-2"><button type="button" onClick={() => setMergeOpen(false)} className="rounded-md border px-4 py-2 text-sm">Cancel</button><button type="button" onClick={confirmMerge} className="rounded-md bg-[#00A651] px-4 py-2 text-sm font-semibold text-white">Confirm Merge</button></div>
-                    </div>
+                        <label className="block text-sm font-medium">New course code<input value={mergeCode} onChange={(e) => { setMergeCode(e.target.value); setMergeError(""); }} maxLength={20} className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 outline-none focus:border-[#00A651]" placeholder="A code no course uses yet" /></label>
+
+                        <label className="block text-sm font-medium">New course name<input value={mergeName} onChange={(e) => setMergeName(e.target.value)} maxLength={150} className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 outline-none focus:border-[#00A651]" /></label>
+                        
+                        <p className="text-sm font-medium">College <span className="ml-1 font-normal text-gray-600">{selected.find((course) => String(course.id) === mergeTarget)?.college ?? "—"}</span><span className="block text-xs font-normal text-gray-500">Taken from the course it is based on.</span></p>
+
+                        <div>
+                            <div className="flex items-center justify-between text-sm font-medium"><span>Courses to merge</span><span className="text-xs font-normal text-gray-500">{selected.length} selected</span></div>
+                            <ul aria-label="Courses to merge" className="mt-2 max-h-40 divide-y divide-gray-100 overflow-y-auto rounded-md border border-gray-200">
+                                {selected.map((course) => (
+                                    <li key={course.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                                        <div className="min-w-0">
+                                            <p className="truncate text-sm font-semibold">{course.code}</p>
+                                            <p className="truncate text-xs text-gray-500">{course.name} · {course.college}</p>
+                                        </div>
+                                        <button type="button" onClick={() => removeFromMerge(course.id)} aria-label={`Remove ${course.code} from merge`} className="shrink-0 text-lg leading-none text-gray-400 hover:text-red-600">×</button>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+
+                        {mergeError && <p role="alert" className="text-xs text-red-600">{mergeError}</p>}
+
+                        <div className="flex justify-end gap-2"><button type="button" onClick={() => setMergeOpen(false)} className="rounded-md border px-4 py-2 text-sm">Cancel</button><button type="submit" disabled={busy || selected.length < 2} className="rounded-md bg-[#00A651] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? "Merging..." : "Create & Merge"}</button></div>
+                    </form>
                 </div>
             )}
 

@@ -75,15 +75,32 @@ export class SetCourseStatusDto {
 }
 
 export class MergeCoursesDto {
+  // Course the new one is based on (its college, and its name by default)
   @Type(() => Number)
   @IsInt()
   targetId: number;
 
+  // The other courses being merged
   @IsArray()
   @ArrayNotEmpty()
   @Type(() => Number)
   @IsInt({ each: true })
   sourceIds: number[];
+
+  // Code of the new course; must not be used by any course yet
+  @Transform(trimString)
+  @IsString()
+  @MinLength(1, { message: 'Enter a code for the new course.' })
+  @MaxLength(20)
+  code: string;
+
+  // Name of the new course; defaults to the base course's name
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(150)
+  name?: string;
 }
 
 export class DeleteCourseQueryDto {

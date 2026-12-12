@@ -64,6 +64,20 @@ def set_note_status_as(admin_email, title, status):
     raise AssertionError(f"No note titled '{title}'")
 
 
+def create_course_as(admin_email, code, name, college="College of Computer Studies"):
+    """Add a verified course through the admin API."""
+    cookie = api_client.sign_in(admin_email, PASSWORD)
+    _json(
+        *api_client.api_request(
+            "POST",
+            "/admin/courses",
+            cookie=cookie,
+            body={"code": code, "name": name, "college": college},
+        ),
+        f"Creating {code}",
+    )
+
+
 def set_course_status_as(admin_email, code, status):
     """Set a course to Verified or Pending through the admin API."""
     cookie = api_client.sign_in(admin_email, PASSWORD)
