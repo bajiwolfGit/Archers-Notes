@@ -131,6 +131,18 @@ export function mergeAdminCourses(
 	});
 }
 
+export interface MergeCoursesPayload extends SaveCoursePayload {
+	/** Courses folded into the new course. The backend unverifies them. */
+	sourceIds: number[];
+}
+
+/** Creates a new course from the payload and merges every source course into it. */
+export function mergeCoursesIntoNew(
+	payload: MergeCoursesPayload
+): Promise<AdminCourse[]> {
+	return request("/admin/courses/merge", { method: "POST", ...json(payload) });
+}
+
 export function deleteAdminCourse(
 	id: number,
 	moveTo?: number
