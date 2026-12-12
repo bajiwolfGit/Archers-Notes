@@ -121,13 +121,18 @@ export function setAdminCourseStatus(
 	});
 }
 
+/**
+ * Merges courses into a new verified course with the given code. It takes
+ * targetId's college, and its name unless one is given.
+ */
 export function mergeAdminCourses(
 	targetId: number,
-	sourceIds: number[]
+	sourceIds: number[],
+	newCourse: { code: string; name?: string }
 ): Promise<AdminCourse[]> {
 	return request("/admin/courses/merge", {
 		method: "POST",
-		...json({ targetId, sourceIds }),
+		...json({ targetId, sourceIds, ...newCourse }),
 	});
 }
 
