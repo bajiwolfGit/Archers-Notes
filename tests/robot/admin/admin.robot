@@ -97,6 +97,27 @@ Course Can Be Sent Back To Pending And Verified Again
     Click    ${COURSE_ROW} >> button:text-is("Verify")
     Get Text    css=tbody    not contains    ${COURSE_CODE}
 
+Admin Can Merge Courses Into A New Course
+    # Two throwaway courses, so the seeded courses and notes stay untouched
+    ${stamp}=    Get Time    epoch
+    ${first}=    Set Variable    MRG${stamp}A
+    ${second}=    Set Variable    MRG${stamp}B
+    ${merged}=    Set Variable    MRG${stamp}N
+    Create Course As    ${ADMIN}    ${first}    Merge Test One
+    Create Course As    ${ADMIN}    ${second}    Merge Test Two
+    Open App    /admin/courses
+    Fill Text    css=#course-search    MRG${stamp}
+    Check Checkbox    css=input[aria-label="Select ${first} for merge"]
+    Check Checkbox    css=input[aria-label="Select ${second} for merge"]
+    Click    css=button:text-is("Merge")
+    Get Element Count    css=ul[aria-label="Courses to merge"] >> li    ==    2
+    Fill Text    css=input[placeholder="A code no course uses yet"]    ${merged}
+    Click    css=button:text-is("Create & Merge")
+    # New course is verified; the merged ones stay, unverified
+    Get Text    css=tr:has-text("${merged}")    contains    Verified
+    Get Text    css=tr:has-text("${first}")    contains    Pending
+    Get Text    css=tr:has-text("${second}")    contains    Pending
+
 History Shows Who Posted What
     Open App    /admin/history
     Get Element Count    css=h1:text-is("History")    ==    1
