@@ -68,35 +68,16 @@ model comment_votes {
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model courses {
-  course_id    Int              @id @default(autoincrement())
+  course_id    Int            @id @default(autoincrement())
   college_id   Int
-  code         String           @unique @db.VarChar(20)
-  name         String           @db.VarChar(150)
-  is_verified  Boolean          @default(false)
-  created_by   String?          @db.Uuid
-  colleges     colleges         @relation(fields: [college_id], references: [college_id], onDelete: NoAction, onUpdate: NoAction)
-  users        users?           @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  code         String         @unique @db.VarChar(20)
+  name         String         @db.VarChar(150)
+  is_verified  Boolean        @default(false)
+  created_by   String?        @db.Uuid
+  colleges     colleges       @relation(fields: [college_id], references: [college_id], onDelete: NoAction, onUpdate: NoAction)
+  users        users?         @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
   posts        posts[]
   user_courses user_courses[]
-  /// Set when this course was merged into another one
-  merge_record merged_courses?  @relation("merged_course")
-  /// Courses that were merged into this one
-  merged_from  merged_courses[] @relation("merged_into")
-}
-
-/// Courses that were merged into a new course. The merged courses stay in
-/// `courses` (unverified) so the merge can be traced.
-/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
-model merged_courses {
-  merged_course_id Int      @id
-  merged_into_id   Int
-  merged_by        String?  @db.Uuid
-  merged_at        DateTime @default(now()) @db.Timestamptz(6)
-  course           courses  @relation("merged_course", fields: [merged_course_id], references: [course_id], onDelete: Cascade, onUpdate: NoAction)
-  merged_into      courses  @relation("merged_into", fields: [merged_into_id], references: [course_id], onDelete: Cascade, onUpdate: NoAction)
-  users            users?   @relation(fields: [merged_by], references: [id], onDelete: SetNull, onUpdate: NoAction)
-
-  @@index([merged_into_id])
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -206,43 +187,42 @@ model notifications {
 }
 
 model users {
-  id                                  String           @id @default(dbgenerated("gen_random_uuid()")) @map("user_id") @db.Uuid
-  username                            String           @unique @db.VarChar(50)
-  gmail                               String           @unique @db.VarChar(255)
+  id                                  String          @id @default(dbgenerated("gen_random_uuid()")) @map("user_id") @db.Uuid
+  username                            String          @unique @db.VarChar(50)
+  gmail                               String          @unique @db.VarChar(255)
   social_links                        Json?
   bio                                 String?
   avatar_url                          String?
-  role                                user_role        @default(student)
-  created_at                          DateTime         @default(now()) @db.Timestamptz(6)
-  deleted_at                          DateTime?        @db.Timestamptz(6)
-  emailVerified                       Boolean          @default(false)
+  role                                user_role       @default(student)
+  created_at                          DateTime        @default(now()) @db.Timestamptz(6)
+  deleted_at                          DateTime?       @db.Timestamptz(6)
+  emailVerified                       Boolean         @default(false)
   name                                String
-  updatedAt                           DateTime         @updatedAt
+  updatedAt                           DateTime        @updatedAt
   college_id                          Int?
   cover_url                           String?
   batch_id                            Int?
   program                             String?
-  comment_notifications               Boolean          @default(true)
-  email_notifications                 Boolean          @default(false)
-  in_app_notifications                Boolean          @default(true)
+  comment_notifications               Boolean         @default(true)
+  email_notifications                 Boolean         @default(false)
+  in_app_notifications                Boolean         @default(true)
   accounts                            Account[]
   audit_logs                          audit_logs[]
   comment_votes                       comment_votes[]
   comments                            comments[]
   courses                             courses[]
-  follows_follows_follower_idTousers  follows[]        @relation("follows_follower_idTousers")
-  follows_follows_following_idTousers follows[]        @relation("follows_following_idTousers")
-  sent_notifications                  notifications[]  @relation("NotificationActor")
-  received_notifications              notifications[]  @relation("NotificationRecipient")
+  follows_follows_follower_idTousers  follows[]       @relation("follows_follower_idTousers")
+  follows_follows_following_idTousers follows[]       @relation("follows_following_idTousers")
+  sent_notifications                  notifications[] @relation("NotificationActor")
+  received_notifications              notifications[] @relation("NotificationRecipient")
   post_votes                          post_votes[]
   posts                               posts[]
-  reports_received                    reports[]        @relation("ReportReportedUser")
-  reports_submitted                   reports[]        @relation("ReportReporter")
+  reports_received                    reports[]       @relation("ReportReportedUser")
+  reports_submitted                   reports[]       @relation("ReportReporter")
   saved_notes                         saved_notes[]
   sessions                            Session[]
-  merged_courses                      merged_courses[]
   user_courses                        user_courses[]
-  colleges                            colleges?        @relation(fields: [college_id], references: [college_id])
+  colleges                            colleges?       @relation(fields: [college_id], references: [college_id])
 
   @@map("users")
 }
