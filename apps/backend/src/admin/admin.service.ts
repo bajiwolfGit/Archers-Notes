@@ -532,7 +532,11 @@ export class AdminService {
     }
   }
 
-  /** Merges duplicate courses into one; the others are deleted. */
+  /**
+   * Merges duplicate courses into one. The others' notes and students move
+   * to the target, and they are kept but set back to unverified, so students
+   * no longer see them (search, saving and posting only use verified courses).
+   */
   async mergeCourses(dto: MergeCoursesDto) {
     await this.findCourseOrThrow(dto.targetId);
     const sourceIds = [...new Set(dto.sourceIds)].filter(
@@ -555,7 +559,10 @@ export class AdminService {
       for (const sourceId of sourceIds) {
         await this.moveCourseContent(tx, sourceId, dto.targetId);
         await tx.user_courses.deleteMany({ where: { course_id: sourceId } });
-        await tx.courses.delete({ where: { course_id: sourceId } });
+        await tx.courses.update({
+          where: { course_id: sourceId },
+          data: { is_verified: false },
+        });
       }
     });
 
