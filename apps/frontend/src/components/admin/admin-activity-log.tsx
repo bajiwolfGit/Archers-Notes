@@ -60,6 +60,7 @@ export default function AdminActivityLog() {
 		);
 	}
 
+	// Random Comment
 	return (
 		<div className="w-full px-6 py-6">
 
